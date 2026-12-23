@@ -1,6 +1,6 @@
 import CoreGraphics
 
-/// Every size and spacing the panel uses. Colors and fonts are the system's.
+/// Every size and spacing the panel and the Your Servers window use. Colors and fonts are the system's.
 enum Theme {
     static let panelWidth: CGFloat = 320
     static let panelPadding: CGFloat = 6
@@ -13,29 +13,34 @@ enum Theme {
 
     static let rowHeight: CGFloat = 46
     static let otherRowHeight: CGFloat = 40
+    static let savedRowHeight: CGFloat = 32
     static let rowRadius: CGFloat = 8
     static let rowSpacing: CGFloat = 8
     static let rowLeading: CGFloat = 8
-    /// The trailing inset with the port showing, with Copy URL and Stop, and with Force Stop.
+    /// The trailing inset with text showing, with icon buttons, and with a labelled one.
     static let rowTrailing: CGFloat = 10
     static let rowTrailingButtons: CGFloat = 4
-    static let rowTrailingForceStop: CGFloat = 6
+    static let rowTrailingLabel: CGFloat = 6
     static let statusWidth: CGFloat = 12
     static let dot: CGFloat = 8
     static let textSpacing: CGFloat = 1
-    static let forceStopPadding: CGFloat = 10
-    /// Up to 8 rows fit; past that the list scrolls, with half a row showing.
-    static let visibleRows: CGFloat = 8.5
+    static let labelPadding: CGFloat = 10
+    /// Past this the list scrolls.
+    static let listHeight: CGFloat = 480
 
     static let sectionHeight: CGFloat = 28
-    static let sectionTop: CGFloat = 4
     static let dividerSpacing: CGFloat = 5
     static let toggleHeight: CGFloat = 32
 
-    static let emptyHeight: CGFloat = 132
+    static let emptyHeight: CGFloat = 176
     static let emptyGlyph: CGFloat = 28
     static let emptySpacing: CGFloat = 6
 
     /// How strongly a tinted button (Stop, Force Stop, a copied check) fills behind its glyph.
     static let tint: Double = 0.2
+
+    static let windowWidth: CGFloat = 640
+    static let windowHeight: CGFloat = 380
+    static let windowListWidth: CGFloat = 210
+    static let windowPadding: CGFloat = 20
 }

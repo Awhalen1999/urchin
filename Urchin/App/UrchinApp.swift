@@ -5,25 +5,33 @@ struct UrchinApp: App {
     @State private var ports: Ports
     /// The count while the panel's open. A count that changes width moves the panel under the pointer.
     @State private var heldCount: Int?
+    /// The server showing in the Your Servers window.
+    @State private var selected: SavedServer.ID?
 
     init() {
-        let ports = Ports()
         // Unit tests run inside the app: it stays still for them.
-        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
-            ports.start()
-        }
+        let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        let ports = Ports(file: isTesting ? nil : .applicationSupportDirectory.appending(path: "Urchin/servers.json"))
+        if !isTesting { ports.watch() }
         _ports = State(initialValue: ports)
     }
 
     var body: some Scene {
         MenuBarExtra {
-            PanelView(ports: ports)
-                .onAppear { heldCount = ports.servers.filter(\.isDev).count }
+            PanelView(ports: ports, selected: $selected)
+                .onAppear { heldCount = ports.devCount }
                 .onDisappear { heldCount = nil }
         } label: {
             MenuBarLabel(ports: ports, heldCount: heldCount)
         }
         .menuBarExtraStyle(.window)
+
+        Window("Your Servers", id: YourServers.id) {
+            YourServers(ports: ports, selected: $selected)
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
     }
 }
 
@@ -33,7 +41,7 @@ private struct MenuBarLabel: View {
     let heldCount: Int?
 
     var body: some View {
-        let count = heldCount ?? ports.servers.filter(\.isDev).count
+        let count = heldCount ?? ports.devCount
         Image(.menuBarIcon)
         if count > 0 {
             Text("\(count)")

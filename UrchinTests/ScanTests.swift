@@ -28,6 +28,7 @@ struct ScanTests {
         #expect(mine.first.map { $0.start <= .now && $0.start > .now - 600 } == true)
         let me = Scan.processes().first { $0.pid == getpid() }
         #expect(me == Proc(pid: getpid(), parent: getppid(), group: getpgrp()))
+        #expect(Scan.arguments(getpid()) == CommandLine.arguments)
 
         close(fd)
         #expect(!Scan.listeners().contains { $0.pid == getpid() })

@@ -1,8 +1,8 @@
 # CLAUDE.md
 
 Urchin is a free macOS menu bar app that lists the dev servers running on this
-Mac, by project, so you can open, copy or stop them. It does one thing: it shows
-the servers your agents leave running, and stops them.
+Mac, by project, so you can open, copy, stop and start them. It does one thing:
+it's where your dev servers are, whoever started them.
 SwiftUI + AppKit, macOS 26+, distributed as a notarized DMG with Sparkle.
 
 Alex is the designer and PM, and authors every commit. Claude is the tech lead
@@ -17,8 +17,9 @@ and owns the code end to end, up to the commit.
    panel, system fonts and colors. The rows are the only thing drawn by hand.
 3. **Linear behavior.** One owner per piece of state, no state that can
    contradict another.
-4. **The system is the truth.** Urchin keeps no list of its own: every row is what's
-   listening right now. No database, no history.
+4. **The system is the truth.** What's running is what's listening right now, never
+   remembered. The one thing Urchin saves is your servers: a name, a folder and a
+   command each. No database, no history.
 5. **One thing perfectly.** A feature that dilutes the core gets cut, not
    half-built.
 6. **Invisible interactions.** Nobody ever waits on an animation.
@@ -30,50 +31,75 @@ and owns the code end to end, up to the commit.
   nothing, Stop that silently fails)?
 - **Respond at once.** Input changes state immediately: Stop shows "Stopping…"
   the moment it's clicked.
-- **Prove it before showing it.** In the `mop` Space (a cua macOS 26 VM), with
+- **Prove it before showing it.** In the `urchin` Space (a cua macOS 26 VM), with
   real servers (`npm run dev`, `python3 -m http.server`), at real speed,
   including fast repeats.
 
 ## Product rules
 
-- Urchin only looks. The one thing it changes is a process the user stops.
+- Urchin only looks. It changes two things: a process the user stops, and one they
+  start.
 - It sees TCP ports in the listening state that belong to the user's own
   processes. No permission prompt, no admin password, ever.
-- A **server** is a command and every port it listens on: IPv4 and IPv6, a
-  debugger port, worker processes sharing its socket. One server is one row,
-  showing its first port and how many more ("+1"); a click opens the first.
+- A **server** is a command and every port it listens on: IPv4 and IPv6, worker
+  processes, a debugger. One server is one row, showing its first port and how
+  many more ("+1"); a click opens the first. A debugger's port (9229 to 9239)
+  comes last, and ports above 49151 only count when there's no other.
 - A server is a **dev server** when it works in a project folder (inside the
   user's home folder, but not the home folder itself) and listens on a port from
   1024 to 49151 (below that are system ports; above, macOS hands ports out to
-  apps for their own use). Every other server is an **other port**.
+  apps for their own use), or when Urchin started it. Every other server is an
+  **other port**, and so is an MCP server, which belongs to an agent.
 - A dev server is named by its project: the nearest folder, from its working
   folder up, that holds a `.git` (a repository or a worktree), or else the working
   folder itself. Two servers in one project are two rows with the same name; the
   process and port tell them apart.
-- A row shows the project, the process and how long it's been running in its
-  largest unit ("node · 2 hours", or "just now" under a minute), and the port.
-  An other port shows the process, and how long, or "macOS" for macOS's own.
-- Rows sort by project, then port, so a server that restarts keeps its place and
+- **Your servers** are the ones the user added. Adding a folder adds every project
+  with a `dev` script in it, up to two folders down, with the command its
+  lockfile says ("pnpm dev"). + on a running server adds that one: with its
+  script, or else the command that was typed, to check in the window.
+- The panel has three sections, and a server is in one of them: **Running**,
+  **Your servers** (the ones that aren't), and **Other ports**. A row never changes
+  section while the panel is open: one you start turns green where it is, and
+  moves up the next time the panel opens.
+- A running row shows the name, the process and how long it's been running in
+  its largest unit ("node · 2 hours", or "just now" under a minute), and the
+  port. One of your servers shows its name and command. An other port shows the
+  process, and how long, or "macOS" for macOS's own.
+- Rows sort by name, then port, so a server that restarts keeps its place and
   a new one lands where you'd look for it.
+- A click starts a stopped server, once: it says "Starting…" until it opens a
+  port, however long that takes. Ending before then, or within 10 seconds of the
+  start, it says "Didn’t start" and offers Show Log. A folder that's gone says
+  "Folder not found" and offers Edit….
+- Starting never opens the browser, and servers keep running when Urchin quits.
+- A server started elsewhere, by an agent or in a terminal, is still yours when it
+  works in the same folder. Restart moves it to Urchin.
+- What Urchin starts writes to `~/Library/Logs/Urchin/<name>.log`, emptied on each
+  start. Show Log opens it in Console.
+- **Your Servers** is the one window: add, duplicate, edit and remove. Edits save as
+  they're typed.
 - Urchin looks every 2 seconds, so the panel and the menu bar count are never more
   than that behind.
-- Up to 8 servers fit. Past that the list scrolls, with half a row showing, and
-  "Show all ports" stays at the bottom. Long names end in an ellipsis; the port
-  never does.
-- Clicking a row opens `http://localhost:<port>` in the default browser and
-  closes the panel. Right-click has Open in Browser, Copy URL, Show in Finder
-  (the project folder) and Stop.
-- On hover, Copy URL and Stop take the port's place, so nothing on the row moves,
-  and Copy URL turns into a check for a moment. They wait for the pointer to
-  move, so a row sliding up under a resting pointer never puts Stop under it.
+- Past 480 pt the list scrolls, and "Show all ports" stays at the bottom. Long
+  names and commands end in an ellipsis; the port never does.
+- Clicking a running row opens `http://localhost:<port>` in the default browser and
+  closes the panel. Right-click has the rest, in one order: Open in Browser and
+  Copy URL (or Start), Show in Finder, Show Log, Restart, Stop, Edit…, Remove from
+  List (or Add to Your Servers).
+- On hover, Copy URL and Stop take the port's place (with + before them, if it
+  isn't yours yet), so nothing on the row moves, and Copy URL turns into a check
+  for a moment. They wait for the pointer to move, so a row sliding up under a
+  resting pointer never puts Stop under it.
 - Stop ends the whole command, as Ctrl-C would in its terminal, so a watcher
   like nodemon can't bring it back. It never touches the terminal or agent that
-  ran the command, or a server running beside it. There's no confirmation: the row says "Stopping…" at once and
-  goes when its ports close. A stopping row ignores clicks, so a double-clicked
-  Stop never opens the server it's stopping. Still listening after 3 seconds, it says "Didn’t
-  stop" and offers Force Stop (`SIGKILL`).
+  ran the command, or a server running beside it. There's no confirmation: the
+  row says "Stopping…" at once and goes when its ports close. A stopping row
+  ignores clicks, so a double-clicked Stop never opens the server it's stopping.
+  Still listening after 3 seconds, it says "Didn’t stop" and offers Force Stop
+  (`SIGKILL`).
 - Other ports open and copy, but never stop: what holds them (Postgres, Docker,
-  macOS) would start them straight back, or break.
+  macOS, an agent) would start them straight back, or break.
 - The menu bar shows the urchin, with the number of dev servers beside it; with
   none, the urchin alone. Other ports never count. While the panel is open the
   count holds still, and catches up when it closes.
@@ -81,7 +107,7 @@ and owns the code end to end, up to the commit.
 - "Show all ports" adds the other ports below the dev servers, quieter, and says
   how many there are ("2 more"). It's remembered.
 - The ••• menu holds Open at Login, Check for Updates…, About Urchin and Quit Urchin.
-  There's no Settings window and no onboarding: the panel is the whole app.
+  There's no Settings window and no onboarding.
 - Nothing leaves the Mac. The only network use is Sparkle's update check.
 
 ## Architecture
@@ -89,19 +115,26 @@ and owns the code end to end, up to the commit.
 ```
 Urchin/
   App/       entry point, the menu bar item, the ••• menu, Sparkle
-  Ports/     the scan, the dev server rule, naming, Stop (no SwiftUI)
+  Ports/     the scan, the dev server rule, your servers, Start and Stop (no SwiftUI)
   Panel/     the panel, its rows, Theme
+  Window/    the Your Servers window
   AppIcon.icon
 UrchinTests/
 ```
 
-- The scan turns libproc into plain values (pid, port, process name, working
-  folder, start time). The dev server rule, naming and order are plain functions
-  on those values; that's where the tests live.
+- The scan turns libproc into plain `Listener` values. `Server` groups them by
+  command, `SavedServer` is one of the user's, and `Row` joins the two. The dev
+  server rule, naming, joining and order are plain functions on those values;
+  that's where the tests live.
+- Urchin finds what it started by a label, not by remembering a pid: it sets
+  `URCHIN_SERVER` to the saved server's id in the command's environment, and the
+  scan reads it back.
 - `Ports/` never imports SwiftUI. Views never call libproc, send signals, or touch
   the pasteboard or `NSWorkspace`; they call the model.
-- One owner per piece of state: the ports model owns the list and what's
-  stopping. The system owns "Open at Login", read from `SMAppService` each time
+- One owner per piece of state: the ports model owns what's running, your servers
+  (`~/Library/Application Support/Urchin/servers.json`), and one activity per row
+  (starting, stopping, or what went wrong). The system owns "Open at Login", read
+  from `SMAppService` each time
   and never stored.
 - `@Observable` models, main actor by default. The scan runs off the main actor.
 - Dependencies: Sparkle. Anything else is discussed first.
@@ -122,8 +155,9 @@ UrchinTests/
 ## Naming
 
 One name per concept, in code and in copy: **server** (a command and its
-ports), **dev server** (one with a project), **other ports**, **project** (what a dev server is named by),
-**the panel**, **the menu bar count**, **Stop** and **Force Stop**.
+ports), **dev server** (one with a project), **your servers** (`SavedServer` in code),
+**other ports**, **project** (what a dev server is named by), **the panel**,
+**the menu bar count**, **Start**, **Restart**, **Stop** and **Force Stop**.
 
 Copy is plain and short: what happens, in everyday words, the same wording
 wherever the same thing appears. No em dashes, no cute lines, no "Are you
@@ -140,13 +174,14 @@ sure". Say "Nothing running", not "Oops! Something went wrong."
 
 - Swift Testing. A test states a rule of the app a user would notice breaking:
   which servers are dev servers, how a project is named, one row per server,
-  the order, Stop then Force Stop.
+  which saved server a running one is, the order, Start, Stop then Force Stop.
 - The rules are tested on made-up values and temp folders, with an injected
   clock. One test proves the scan against a real listener it starts and stops
   itself; no test touches any other process.
 - No UI or snapshot tests.
-- By hand, in the `mop` Space: upload the Debug build to `/Applications/Urchin.app`
-  and `chmod +x` its `Contents/MacOS` files (the upload drops the execute bit).
+- By hand, in the `urchin` Space, which has real projects in `~/development`: zip the
+  Debug build, upload it and `ditto -xk` it into `/Applications` (a plain upload
+  drops the execute bit).
 - Against real servers without the UI, build `Ports/` with a scratch `main.swift`:
   `swiftc -default-isolation MainActor Urchin/Ports/*.swift main.swift`. Signal only
   processes you started.
@@ -210,7 +245,7 @@ repo replaces.
   (`set: { model.method($0) }`).
 - **A SwiftUI `Menu` in the panel goes stale.** It kept the login checkmark
   from before a change, and left out ⌘Q, until something redrew it. The •••
-  menu is an `NSMenu` built on each click. (Checked in the `mop` Space,
+  menu is an `NSMenu` built on each click. (Checked in a cua Space,
   2026-12-05.)
 - **The panel floats above About.** A `MenuBarExtra` window stays open over the
   About panel; dismiss it first (`dismiss` from the environment).
@@ -226,7 +261,7 @@ repo replaces.
 - **The panel needs focus for Escape.** Its window is key when it opens, but
   nothing in it has focus, so `onExitCommand` waits for a click or Tab. The
   panel takes focus in `onAppear`, which runs on every open, as `onDisappear`
-  does on every close. (Checked in the `mop` Space, 2026-12-05.)
+  does on every close. (Checked in a cua Space, 2026-12-05.)
 - **libproc needs no permission for the user's own processes.** `proc_pidinfo`
   and `proc_pidfdinfo` give each one's listening TCP ports, working folder
   (`PROC_PIDVNODEPATHINFO`), start time and process group. Other users'
@@ -244,7 +279,7 @@ repo replaces.
   share the shell's group: signalling a group can reach whatever ran the server.
 - **Rows in a `MenuBarExtra` window get hover, clicks and right-click menus.**
   `onHover`, `onTapGesture` and `.contextMenu` all work, and choosing from the
-  context menu leaves the panel open. (Checked in the `mop` Space.)
+  context menu leaves the panel open. (Checked in a cua Space.)
 - **What Stop signals.** From each of the server's processes, up through parents
   in the same process group that run nothing else, and everything below. It
   takes `npm exec` and nodemon, uv and uvicorn's reloader, and the wrapper shell
@@ -261,14 +296,36 @@ repo replaces.
   second later. A loop typed at an interactive prompt runs in the shell itself,
   which Stop never touches: it starts the server again after every signal,
   `SIGKILL` included, so the row says "Didn't stop", as Ctrl-C in that terminal
-  would fail too. (Checked on this Mac and in the `mop` Space, 2026-12-05.)
+  would fail too. (Checked on this Mac and in a cua Space, 2026-12-05.)
+- **A label in the environment finds what Urchin started.** Every process under the
+  command inherits it, it survives Urchin quitting, and `KERN_PROCARGS2` reads it
+  back. macOS hides the environment of its own programs (`/usr/bin/ruby`), so
+  those are matched by folder instead.
+- **`Process` starts a command as a job.** Each gets a process group of its own, a
+  missing folder throws, and it outlives Urchin. `$SHELL -ilc` gives it the PATH a
+  terminal has. Its input is an unlinked FIFO opened for reading and writing:
+  esbuild's watcher ends when its input closes, and that never does. Checked with
+  Astro, Next.js, wrangler, uvicorn under uv and esbuild, whose logs have no
+  color codes. (Checked in the `urchin` Space, 2026-12-23.)
+- **wrangler is one command and many ports.** `wrangler dev` listens on 7 ports from 3
+  of its 8 processes, most of them above 49151. Signalling only the one on 8787
+  left the other 7 processes running, hence joining a parent and its children.
+- **A second Next.js in one folder opens a port, then gives up.** Hence "Didn’t
+  start" also covers ending just after a start.
+- **Plain `NSApp.activate()` is refused from the panel.** The window opens in front but
+  without the keyboard; `activate(ignoringOtherApps:)` works. When the window
+  closes, `NSApp.hide` gives the keyboard back to the app before it. (Checked in the
+  `urchin` Space, 2026-12-23.)
+- **Read a process's ports in a fixed order.** A Swift `Set` comes out in a different
+  order each time, which made every scan look like a change and redrew the menu
+  bar every 2 seconds.
 - **Real servers, through the panel.** Vite under npm, Next.js under pnpm and
   `uv run uvicorn --reload` from Terminal tabs and an agent-style session,
   nodemon with `--inspect` as a background job: each is one row named by its
   project ("next-server" for Next.js, ":3001 +1" with the debugger), and Stop
   ends the whole command within a fraction of a second, and leaves alone the
-  shell that ran it and a server in the same process group. (Checked in the
-  `mop` Space, 2026-12-05.)
+  shell that ran it and a server in the same process group. (Checked in a
+  cua Space, 2026-12-05.)
 - **A process's first argument names it as typed.** `KERN_PROCARGS2` reads it
   for the user's own processes: "claude" where the executable is named for its
   version. Xcode's `python3` still says "Python", hence lowercase names for dev

@@ -4,14 +4,30 @@ import Foundation
 /// A TCP port in the listening state, and the process holding it.
 nonisolated struct Listener: Equatable, Sendable {
     let pid: pid_t
+    let parent: pid_t
+    let group: pid_t
     let port: UInt16
-    /// What the process was started as: "node", "python3".
-    let name: String
+    let arguments: [String]
+    /// The package.json script that ran it.
+    let script: String?
+    /// The saved server it was started for.
+    let saved: UUID?
     /// The executable.
     let path: String
     /// The working folder.
     let cwd: String
     let start: Date
+
+    /// What it was started as: "claude", where the executable is named for its version. It stops at a
+    /// space or colon, so a process that retitles itself ("next-server (v15.1.0)") keeps its plain name.
+    var name: String {
+        String(URL(filePath: arguments.first ?? path).lastPathComponent.prefix { $0 != " " && $0 != ":" })
+    }
+
+    /// An MCP server's name: "firefox-devtools-mcp".
+    var mcp: String? {
+        arguments.prefix(3).map { URL(filePath: $0).lastPathComponent }.first { $0.contains("mcp") }
+    }
 }
 
 /// A process, its parent and its process group.
@@ -29,10 +45,14 @@ nonisolated enum Scan {
             let ports = listeningPorts(pid)
             guard !ports.isEmpty, let info = info(pid) else { return [] }
             let path = executable(pid)
-            let name = argument0(pid) ?? URL(filePath: path).lastPathComponent
+            let (arguments, environment) = command(pid)
             let start = Date(timeIntervalSince1970: TimeInterval(info.pbi_start_tvsec))
             let cwd = cwd(pid) ?? "/"
-            return ports.map { Listener(pid: pid, port: $0, name: name, path: path, cwd: cwd, start: start) }
+            return ports.map {
+                Listener(pid: pid, parent: pid_t(info.pbi_ppid), group: pid_t(info.pbi_pgid), port: $0,
+                         arguments: arguments, script: environment["npm_lifecycle_event"],
+                         saved: environment[SavedServer.label].flatMap(UUID.init), path: path, cwd: cwd, start: start)
+            }
         }
     }
 
@@ -41,6 +61,8 @@ nonisolated enum Scan {
             info(pid).map { Proc(pid: pid, parent: pid_t($0.pbi_ppid), group: pid_t($0.pbi_pgid)) }
         }
     }
+
+    static func arguments(_ pid: pid_t) -> [String] { command(pid).arguments }
 
     private static func pids() -> [pid_t] {
         var pids = [pid_t](repeating: 0, count: Int(proc_listallpids(nil, 0)) + 64)
@@ -86,20 +108,21 @@ nonisolated enum Scan {
         return withUnsafeBytes(of: info.pvi_cdir.vip_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
     }
 
-    /// The file name of the first argument, as typed: "claude", where the executable is named for its
-    /// version. It stops at a space or colon, so a process that retitles itself
-    /// ("next-server (v15.1.0)", "gunicorn: master") keeps its plain name.
-    private static func argument0(_ pid: pid_t) -> String? {
+    /// A process's arguments and environment. macOS hides the environment of its own programs.
+    private static func command(_ pid: pid_t) -> (arguments: [String], environment: [String: String]) {
         var mib = [CTL_KERN, KERN_PROCARGS2, pid]
         var size = 0
-        guard sysctl(&mib, 3, nil, &size, nil, 0) == 0 else { return nil }
+        guard sysctl(&mib, 3, nil, &size, nil, 0) == 0 else { return ([], [:]) }
         var buffer = [UInt8](repeating: 0, count: size)
-        guard sysctl(&mib, 3, &buffer, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return nil }
-        // The argument count, the executable's path, padding, then the arguments, each ending in a zero.
-        let fields = buffer[MemoryLayout<Int32>.size..<size].split(separator: 0)
-        guard fields.count > 1 else { return nil }
-        let name = URL(filePath: String(decoding: fields[1], as: UTF8.self)).lastPathComponent
-            .prefix { $0 != " " && $0 != ":" }
-        return name.isEmpty ? nil : String(name)
+        let countSize = MemoryLayout<Int32>.size
+        guard sysctl(&mib, 3, &buffer, &size, nil, 0) == 0, size > countSize else { return ([], [:]) }
+        // The argument count, the executable's path, padding, then the arguments and the environment,
+        // each ending in a zero.
+        let count = Int(buffer.withUnsafeBytes { $0.load(as: Int32.self) })
+        let fields = buffer[countSize..<size].drop { $0 != 0 }.drop { $0 == 0 }
+            .split(separator: 0, omittingEmptySubsequences: false).map { String(decoding: $0, as: UTF8.self) }
+        let variables = fields.dropFirst(count).map { $0.split(separator: "=", maxSplits: 1).map(String.init) }
+        return (fields.prefix(count).filter { !$0.isEmpty },
+                Dictionary(variables.filter { $0.count == 2 }.map { ($0[0], $0[1]) }) { first, _ in first })
     }
 }

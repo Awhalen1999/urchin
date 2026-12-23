@@ -1,47 +1,40 @@
 import SwiftUI
 
-/// One server. A click opens it; on hover, Copy URL (and Stop, for a dev server) take the port's
-/// place, so nothing on the row moves.
+/// On hover, its buttons take the port's place, so nothing on the row moves.
 struct ServerRow: View {
-    let server: Server
+    let row: Row
     let ports: Ports
+    /// One line, as in Your servers.
+    let isCompact: Bool
     let isHovered: Bool
     let onHover: (Bool) -> Void
+    let edit: (SavedServer.ID) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var copied = false
 
-    private var stop: Ports.Stop? { ports.stops[server.port] }
-    private var isStopping: Bool {
-        if case .stopping = stop { return true }
-        return false
-    }
-    /// Other ports, and a server that's stopping, are quieter.
-    private var isLive: Bool { server.isDev && !isStopping }
+    private var activity: Ports.Activity? { ports.activity[row.id] }
+    private var isBusy: Bool { activity?.isBusy == true }
 
     var body: some View {
         HStack(spacing: Theme.rowSpacing) {
-            if server.isDev {
+            if row.isDev {
                 status
                     .frame(width: Theme.statusWidth)
             }
             VStack(alignment: .leading, spacing: Theme.textSpacing) {
-                Text(server.name)
-                    .fontWeight(server.isDev ? .semibold : .regular)
-                    .foregroundStyle(isLive ? .primary : .secondary)
+                Text(row.name)
+                    .fontWeight(row.isDev ? .semibold : .regular)
+                    .foregroundStyle(row.isDev && !isBusy ? .primary : .secondary)
                     .lineLimit(1)
-                TimelineView(.everyMinute) { context in
-                    detail(at: context.date)
-                }
-                .font(.subheadline)
+                if !isCompact { detail }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             trailing
-                .fixedSize()
         }
         // An other port has no status, so its name lines up with the "Other ports" label.
-        .padding(.leading, server.isDev ? Theme.rowLeading : Theme.headerInset)
-        .frame(height: server.isDev ? Theme.rowHeight : Theme.otherRowHeight)
+        .padding(.leading, row.isDev ? Theme.rowLeading : Theme.headerInset)
+        .frame(height: isCompact ? Theme.savedRowHeight : row.isDev ? Theme.rowHeight : Theme.otherRowHeight)
         .background {
             if isHovered { RoundedRectangle(cornerRadius: Theme.rowRadius).fill(.quaternary) }
         }
@@ -49,84 +42,154 @@ struct ServerRow: View {
         .onContinuousHover { phase in
             if case .active = phase { onHover(true) } else { onHover(false) }
         }
-        // A stopping server is going away: a double-clicked Stop mustn't open it.
-        .onTapGesture { if !isStopping { open() } }
+        .onTapGesture(perform: click)
         .contextMenu { menu }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction(named: "Copy URL") { ports.copy(server) }
+        .accessibilityActions { menu }
     }
 
-    /// A dev server's: other ports never stop, so they have none.
     @ViewBuilder private var status: some View {
-        switch stop {
-        case .stopping: ProgressView().controlSize(.mini)
-        case .didntStop: Circle().fill(.orange).frame(width: Theme.dot, height: Theme.dot)
-        case nil: Circle().fill(.green).frame(width: Theme.dot, height: Theme.dot)
+        if isBusy {
+            ProgressView().controlSize(.mini)
+        } else if row.server != nil || activity != nil {
+            Circle().fill(activity == nil ? .green : .orange).frame(width: Theme.dot, height: Theme.dot)
+        } else {
+            Image(systemName: "play.fill").imageScale(.small).foregroundStyle(.secondary)
         }
     }
 
-    @ViewBuilder private func detail(at now: Date) -> some View {
-        switch stop {
-        case .stopping: Text("Stopping…").foregroundStyle(.secondary)
-        case .didntStop: Text("Didn’t stop").foregroundStyle(.orange)
-        case nil where server.isDev: Text("\(server.process) · \(server.age(at: now))").foregroundStyle(.secondary)
-        case nil: Text(server.isMacOS ? "macOS" : server.age(at: now)).foregroundStyle(.secondary)
+    private var detail: some View {
+        TimelineView(.everyMinute) { context in
+            if let activity {
+                Text(activity.words)
+                    .foregroundStyle(isBusy ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
+                    .fixedSize()
+            } else if let server = row.server {
+                let age = server.isMacOS ? "macOS" : server.age(at: context.date)
+                Text(server.isDev ? "\(server.main.name.lowercased()) · \(age)" : age).foregroundStyle(.secondary)
+            } else {
+                Text(row.saved?.command ?? "").foregroundStyle(.secondary)
+            }
         }
+        .font(isCompact ? .callout : .subheadline)
+        .lineLimit(1)
     }
 
     @ViewBuilder private var trailing: some View {
-        if stop == .didntStop {
-            Button("Force Stop") { ports.stop(server, force: true) }
-                .buttonStyle(.plain)
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(.red)
-                .padding(.horizontal, Theme.forceStopPadding)
-                .frame(height: Theme.buttonSize)
-                .background(.red.opacity(Theme.tint), in: .rect(cornerRadius: Theme.buttonRadius))
-                .padding(.trailing, Theme.rowTrailingForceStop)
-        } else if isHovered && stop == nil {
-            HStack(spacing: Theme.buttonGap) {
-                RowButton(symbol: copied ? "checkmark" : "doc.on.doc", label: "Copy URL",
-                          lit: copied ? .green : nil, action: copy)
-                if server.isDev {
-                    RowButton(symbol: "stop.circle", label: "Stop", hoverTint: .red) { ports.stop(server) }
-                }
+        switch activity {
+        case .didntStart:
+            if isCompact { detail }
+            LabelledButton(title: "Show Log") { showLog() }
+        case .folderNotFound:
+            if isCompact { detail }
+            LabelledButton(title: "Edit…") { row.saved.map { edit($0.id) } }
+        case .didntStop:
+            if isCompact { detail }
+            LabelledButton(title: "Force Stop", tint: .red) { ports.stop(row, force: true) }
+        case .starting where isHovered:
+            stopButton
+                .padding(.trailing, Theme.rowTrailingButtons)
+        case .starting, .stopping:
+            if isCompact { detail.padding(.trailing, Theme.rowTrailing) }
+        case nil:
+            if let server = row.server {
+                if isHovered { buttons(server) } else { port(server) }
+            } else if isCompact {
+                detail.padding(.trailing, Theme.rowTrailing)
             }
-            .padding(.trailing, Theme.rowTrailingButtons)
-        } else {
-            let more = server.ports.count > 1 ? " +\(server.ports.count - 1)" : ""
-            Text("\(Text(":").foregroundStyle(.secondary))\(String(server.port))\(Text(more).foregroundStyle(.secondary))")
-                .font(.body.monospaced().weight(.medium))
-                .foregroundStyle(isLive ? .primary : .secondary)
-                .padding(.trailing, Theme.rowTrailing)
         }
+    }
+
+    private func port(_ server: Server) -> some View {
+        let more = server.ports.count > 1 ? " +\(server.ports.count - 1)" : ""
+        return Text("\(Text(":").foregroundStyle(.secondary))\(String(server.port))\(Text(more).foregroundStyle(.secondary))")
+            .font(.body.monospaced().weight(.medium))
+            .foregroundStyle(server.isDev ? .primary : .secondary)
+            .fixedSize()
+            .padding(.trailing, Theme.rowTrailing)
+    }
+
+    private func buttons(_ server: Server) -> some View {
+        HStack(spacing: Theme.buttonGap) {
+            if server.isDev, row.saved == nil {
+                IconButton(symbol: "plus", label: "Add to Your Servers") { add(server) }
+            }
+            IconButton(symbol: copied ? "checkmark" : "doc.on.doc", label: "Copy URL", lit: copied ? .green : nil) {
+                copy(server)
+            }
+            if server.isDev { stopButton }
+        }
+        .padding(.trailing, Theme.rowTrailingButtons)
+    }
+
+    private var stopButton: some View {
+        IconButton(symbol: "stop.circle", label: "Stop", hoverTint: .red) { ports.stop(row) }
     }
 
     @ViewBuilder private var menu: some View {
-        Button("Open in Browser", action: open)
-        Button("Copy URL") { ports.copy(server) }
-        if server.isDev {
+        if let server = row.server {
+            Button("Open in Browser") { open(server) }
+            Button("Copy URL") { ports.copy(server) }
+        } else if !isBusy {
+            Button("Start", action: click)
+        }
+        if row.isDev {
             Button("Show in Finder") {
                 dismiss()
-                ports.showInFinder(server)
+                ports.showInFinder(row)
+            }
+            if ports.hasLog(row) {
+                Button("Show Log", action: showLog)
             }
             Divider()
-            if stop == .didntStop {
-                Button("Force Stop") { ports.stop(server, force: true) }
-            } else {
-                Button("Stop") { ports.stop(server) }
-                    .disabled(stop != nil)
+            if activity == .didntStop {
+                Button("Force Stop") { ports.stop(row, force: true) }
+            } else if row.server != nil || isBusy {
+                Group {
+                    if row.saved != nil {
+                        Button("Restart") { ports.stop(row, thenStart: true) }
+                    }
+                    Button("Stop") { ports.stop(row) }
+                }
+                .disabled(activity?.isStopping == true)
+            }
+            Divider()
+            if let saved = row.saved {
+                Button("Edit…") { edit(saved.id) }
+                Button("Remove from List") { ports.remove(saved.id) }
+            } else if let server = row.server {
+                Button("Add to Your Servers") { add(server) }
             }
         }
     }
 
-    private func open() {
+    /// Ignored while it's busy, so a double-click never starts two, or opens one that's stopping.
+    private func click() {
+        if isBusy { return }
+        if let server = row.server {
+            open(server)
+        } else if let saved = row.saved {
+            if saved.command.isEmpty { edit(saved.id) } else { ports.start(saved) }
+        }
+    }
+
+    private func open(_ server: Server) {
         dismiss()
         ports.open(server)
     }
 
-    private func copy() {
+    private func showLog() {
+        guard let saved = row.saved else { return }
+        dismiss()
+        ports.showLog(saved)
+    }
+
+    private func add(_ server: Server) {
+        if let guess = ports.add(server) { edit(guess) }
+    }
+
+    private func copy(_ server: Server) {
         ports.copy(server)
         copied = true
         Task {
@@ -136,9 +199,9 @@ struct ServerRow: View {
     }
 }
 
-/// Copy URL or Stop on a hovered row. Under the pointer it fills, with `hoverTint` if it has one
-/// (Stop's red); `lit` fills it whatever the pointer does (Copy URL's green check).
-private struct RowButton: View {
+/// Under the pointer it fills, with `hoverTint` if it has one (Stop's red); `lit` fills it whatever the
+/// pointer does (Copy URL's green check).
+struct IconButton: View {
     let symbol: String
     let label: String
     var hoverTint: Color?
@@ -163,5 +226,23 @@ private struct RowButton: View {
         .onHover { hovering = $0 }
         .help(label)
         .accessibilityLabel(label)
+    }
+}
+
+private struct LabelledButton: View {
+    let title: String
+    var tint: Color = .primary
+    let action: () -> Void
+
+    var body: some View {
+        Button(title, action: action)
+            .buttonStyle(.plain)
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(tint)
+            .fixedSize()
+            .padding(.horizontal, Theme.labelPadding)
+            .frame(height: Theme.buttonSize)
+            .background(tint.opacity(Theme.tint), in: .rect(cornerRadius: Theme.buttonRadius))
+            .padding(.trailing, Theme.rowTrailingLabel)
     }
 }
