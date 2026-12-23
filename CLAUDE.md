@@ -1,8 +1,8 @@
 # CLAUDE.md
 
-MOP ("My Open Ports") is a free macOS menu bar app that lists the dev servers
-running on this Mac, by project, so you can open, copy or stop them. It does one
-thing: it mops up the servers your agents leave running.
+Urchin is a free macOS menu bar app that lists the dev servers running on this
+Mac, by project, so you can open, copy or stop them. It does one thing: it shows
+the servers your agents leave running, and stops them.
 SwiftUI + AppKit, macOS 26+, distributed as a notarized DMG with Sparkle.
 
 Alex is the designer and PM, and authors every commit. Claude is the tech lead
@@ -17,7 +17,7 @@ and owns the code end to end, up to the commit.
    panel, system fonts and colors. The rows are the only thing drawn by hand.
 3. **Linear behavior.** One owner per piece of state, no state that can
    contradict another.
-4. **The system is the truth.** MOP keeps no list of its own: every row is what's
+4. **The system is the truth.** Urchin keeps no list of its own: every row is what's
    listening right now. No database, no history.
 5. **One thing perfectly.** A feature that dilutes the core gets cut, not
    half-built.
@@ -36,7 +36,7 @@ and owns the code end to end, up to the commit.
 
 ## Product rules
 
-- MOP only looks. The one thing it changes is a process the user stops.
+- Urchin only looks. The one thing it changes is a process the user stops.
 - It sees TCP ports in the listening state that belong to the user's own
   processes. No permission prompt, no admin password, ever.
 - A **server** is a command and every port it listens on: IPv4 and IPv6, a
@@ -55,7 +55,7 @@ and owns the code end to end, up to the commit.
   An other port shows the process, and how long, or "macOS" for macOS's own.
 - Rows sort by project, then port, so a server that restarts keeps its place and
   a new one lands where you'd look for it.
-- MOP looks every 2 seconds, so the panel and the menu bar count are never more
+- Urchin looks every 2 seconds, so the panel and the menu bar count are never more
   than that behind.
 - Up to 8 servers fit. Past that the list scrolls, with half a row showing, and
   "Show all ports" stays at the bottom. Long names end in an ellipsis; the port
@@ -74,25 +74,25 @@ and owns the code end to end, up to the commit.
   stop" and offers Force Stop (`SIGKILL`).
 - Other ports open and copy, but never stop: what holds them (Postgres, Docker,
   macOS) would start them straight back, or break.
-- The menu bar shows the mop, with the number of dev servers beside it; with
-  none, the mop alone. Other ports never count. While the panel is open the
+- The menu bar shows the urchin, with the number of dev servers beside it; with
+  none, the urchin alone. Other ports never count. While the panel is open the
   count holds still, and catches up when it closes.
 - Escape closes the panel, like a menu.
 - "Show all ports" adds the other ports below the dev servers, quieter, and says
   how many there are ("2 more"). It's remembered.
-- The ••• menu holds Open at Login, Check for Updates…, About MOP and Quit MOP.
+- The ••• menu holds Open at Login, Check for Updates…, About Urchin and Quit Urchin.
   There's no Settings window and no onboarding: the panel is the whole app.
 - Nothing leaves the Mac. The only network use is Sparkle's update check.
 
 ## Architecture
 
 ```
-MOP/
+Urchin/
   App/       entry point, the menu bar item, the ••• menu, Sparkle
   Ports/     the scan, the dev server rule, naming, Stop (no SwiftUI)
   Panel/     the panel, its rows, Theme
   AppIcon.icon
-MOPTests/
+UrchinTests/
 ```
 
 - The scan turns libproc into plain values (pid, port, process name, working
@@ -109,11 +109,11 @@ MOPTests/
 ## Design system
 
 - The panel has the system's own background, the glass of a `MenuBarExtra`
-  window, like Control Center's. MOP never draws one.
+  window, like Control Center's. Urchin never draws one.
 - System fonts and semantic colors only: SF Pro for text, SF Mono for ports.
   The user's accent color, never a brand one.
-- The brand colors (Sky, Handle, Cotton, Graphite) belong to the app icon and
-  the website, never the app's UI.
+- The brand colors (Ink `#2E2E36` to `#0B0B0F`, Silver `#FFFFFF` to `#CFD0D8`)
+  belong to the app icon and the website, never the app's UI.
 - Every size and spacing in a view comes from `Panel/Theme.swift`. A raw number
   in a view is a bug (0 is fine).
 - Rows come and go with a quick fade, and none under Reduce Motion. Hover and
@@ -145,16 +145,16 @@ sure". Say "Nothing running", not "Oops! Something went wrong."
   clock. One test proves the scan against a real listener it starts and stops
   itself; no test touches any other process.
 - No UI or snapshot tests.
-- By hand, in the `mop` Space: upload the Debug build to `/Applications/MOP.app`
+- By hand, in the `mop` Space: upload the Debug build to `/Applications/Urchin.app`
   and `chmod +x` its `Contents/MacOS` files (the upload drops the execute bit).
 - Against real servers without the UI, build `Ports/` with a scratch `main.swift`:
-  `swiftc -default-isolation MainActor MOP/Ports/*.swift main.swift`. Signal only
+  `swiftc -default-isolation MainActor Urchin/Ports/*.swift main.swift`. Signal only
   processes you started.
-- Run: `xcodebuild test -project MOP.xcodeproj -scheme MOP -destination 'platform=macOS'`
+- Run: `xcodebuild test -project Urchin.xcodeproj -scheme Urchin -destination 'platform=macOS'`
 
 ## Project
 
-- The Xcode project uses synced folders: a new file under `MOP/` or `MOPTests/`
+- The Xcode project uses synced folders: a new file under `Urchin/` or `UrchinTests/`
   is in the build automatically. Edit `project.pbxproj` only for build settings
   and packages.
 - Swift 6 language mode, main actor by default. Not sandboxed (the sandbox can't
@@ -176,13 +176,13 @@ sure". Say "Nothing running", not "Oops! Something went wrong."
   bumps the build number, tags with the release notes and pushes. The tag runs
   `release.yml`: the tests, a Developer ID archive, notarization of the app and
   the DMG, Sparkle's signature, a GitHub Release, and the update feed.
-- The feed is `https://downloads.mop.awln.dev/appcast.xml`, on the `gh-pages`
+- The feed is `https://downloads.urchin.awln.dev/appcast.xml`, on the `gh-pages`
   branch, with `changelog.json` beside it for the website. The domain is a
   Cloudflare CNAME to GitHub Pages, DNS only.
-- Release notes are the tag message, in MOP's voice: one plain line, then short
+- Release notes are the tag message, in Urchin's voice: one plain line, then short
   bullets. No em dashes. Claude drafts them; Alex approves them.
 - Signing material lives in the repo's Actions secrets, never in a file.
-  Sparkle's private key is also in the login keychain, under the `mop` account;
+  Sparkle's private key is also in the login keychain, under the `urchin` account;
   its public half is in `Info.plist`.
 - Only Release builds start Sparkle, so a development build never updates
   itself.
@@ -196,7 +196,7 @@ repo replaces.
 - **Login items.** `SMAppService.mainApp.register()` registers the app where it
   is, a debug build included, and macOS shows "Login Item Added". Don't read
   login items with `sfltool` in tests: it can ask for an admin password.
-- **The app icon is an Icon Composer file.** `MOP/AppIcon.icon` is built straight
+- **The app icon is an Icon Composer file.** `Urchin/AppIcon.icon` is built straight
   into `Assets.car` and `AppIcon.icns`; its name is the
   `ASSETCATALOG_COMPILER_APPICON_NAME`. A build path macOS saw before it had an
   icon keeps the cached one until `lsregister -f` on the app.

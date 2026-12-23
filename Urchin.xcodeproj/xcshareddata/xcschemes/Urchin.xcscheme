@@ -15,9 +15,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "4D4F50000000000000000006"
-               BuildableName = "MOP.app"
-               BlueprintName = "MOP"
-               ReferencedContainer = "container:MOP.xcodeproj">
+               BuildableName = "Urchin.app"
+               BlueprintName = "Urchin"
+               ReferencedContainer = "container:Urchin.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -34,9 +34,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "4D4F50000000000000000012"
-               BuildableName = "MOPTests.xctest"
-               BlueprintName = "MOPTests"
-               ReferencedContainer = "container:MOP.xcodeproj">
+               BuildableName = "UrchinTests.xctest"
+               BlueprintName = "UrchinTests"
+               ReferencedContainer = "container:Urchin.xcodeproj">
             </BuildableReference>
          </TestableReference>
       </Testables>
@@ -56,9 +56,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "4D4F50000000000000000006"
-            BuildableName = "MOP.app"
-            BlueprintName = "MOP"
-            ReferencedContainer = "container:MOP.xcodeproj">
+            BuildableName = "Urchin.app"
+            BlueprintName = "Urchin"
+            ReferencedContainer = "container:Urchin.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -73,9 +73,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "4D4F50000000000000000006"
-            BuildableName = "MOP.app"
-            BlueprintName = "MOP"
-            ReferencedContainer = "container:MOP.xcodeproj">
+            BuildableName = "Urchin.app"
+            BlueprintName = "Urchin"
+            ReferencedContainer = "container:Urchin.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

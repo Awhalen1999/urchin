@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import MOP
+@testable import Urchin
 
 /// Which servers are dev servers, how they're named, one row per server, and their order.
 final class ServerTests {

@@ -26,9 +26,9 @@ struct MoreMenu: NSViewRepresentable {
             let login = menu.addItem(withTitle: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
             login.target = self
             login.state = LoginItem.isOn ? .on : .off
-            menu.addItem(withTitle: "About MOP", action: #selector(about), keyEquivalent: "").target = self
+            menu.addItem(withTitle: "About Urchin", action: #selector(about), keyEquivalent: "").target = self
             menu.addItem(.separator())
-            menu.addItem(withTitle: "Quit MOP", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+            menu.addItem(withTitle: "Quit Urchin", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
             let below = NSPoint(x: 0, y: button.isFlipped ? button.bounds.maxY + 4 : -4)
             menu.popUp(positioning: nil, at: below, in: button)
         }
@@ -42,7 +42,7 @@ struct MoreMenu: NSViewRepresentable {
             dismiss?()
             let centered = NSMutableParagraphStyle()
             centered.alignment = .center
-            let credits = NSAttributedString(string: "My Open Ports", attributes: [
+            let credits = NSAttributedString(string: "The dev servers running on your Mac", attributes: [
                 .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
                 .foregroundColor: NSColor.secondaryLabelColor,
                 .paragraphStyle: centered,

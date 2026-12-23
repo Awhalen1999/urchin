@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 import Testing
-@testable import MOP
+@testable import Urchin
 
 /// The scan against a real listener: one the test opens on loopback and closes itself.
 struct ScanTests {
@@ -23,7 +23,7 @@ struct ScanTests {
 
         let mine = Scan.listeners().filter { $0.pid == getpid() }
         #expect(mine.map(\.port) == [port])
-        #expect(mine.first?.name == "MOP")
+        #expect(mine.first?.name == "Urchin")
         #expect(mine.first?.cwd == FileManager.default.currentDirectoryPath)
         #expect(mine.first.map { $0.start <= .now && $0.start > .now - 600 } == true)
         let me = Scan.processes().first { $0.pid == getpid() }

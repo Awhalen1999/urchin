@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct MOPApp: App {
+struct UrchinApp: App {
     @State private var ports: Ports
     /// The count while the panel's open. A count that changes width moves the panel under the pointer.
     @State private var heldCount: Int?
@@ -27,7 +27,7 @@ struct MOPApp: App {
     }
 }
 
-/// The mop, with the number of dev servers beside it; with none, the mop alone.
+/// The urchin, with the number of dev servers beside it; with none, the urchin alone.
 private struct MenuBarLabel: View {
     let ports: Ports
     let heldCount: Int?

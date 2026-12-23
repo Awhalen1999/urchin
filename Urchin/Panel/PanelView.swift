@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The window that opens from the menu bar. It has the system's own background; MOP never draws one.
+/// The window that opens from the menu bar. It has the system's own background; Urchin never draws one.
 struct PanelView: View {
     let ports: Ports
 

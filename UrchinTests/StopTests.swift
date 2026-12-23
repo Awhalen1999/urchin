@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import MOP
+@testable import Urchin
 
 /// What Stop ends, and Stop then Force Stop. Every process here is made up: no signal is sent.
 struct StopTests {
