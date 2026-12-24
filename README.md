@@ -12,6 +12,8 @@
 
 Download the latest release [here](https://download.urchin.awln.dev), open the DMG, and move Urchin into your `Applications` folder. Urchin tells you when there's an update.
 
+<img src=".github/assets/screenshot.png" alt="Urchin open from the menu bar, listing running dev servers and their ports">
+
 ## License
 
 Urchin is available under the [MIT license](LICENSE).
