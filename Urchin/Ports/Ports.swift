@@ -34,12 +34,22 @@ import AppKit
 
     private(set) var servers: [Server] = []
     private(set) var activity: [Row.ID: Activity] = [:]
+    /// The rows in Running. One that's starting or stopping stays where it is until that's done, so a
+    /// restart never leaves and comes back.
+    private(set) var running: Set<Row.ID> = []
     var saved: [SavedServer] {
-        didSet { if saved != oldValue { store() } }
+        didSet {
+            guard saved != oldValue else { return }
+            store()
+            settle()
+        }
     }
 
     var rows: [Row] { Row.rows(servers: servers, saved: saved) }
     var devCount: Int { servers.count(where: \.isDev) }
+
+    /// A double-click's second click comes within this, and isn't meant for what's under it by then.
+    private static let doubleClick: TimeInterval = 0.5
 
     private let file: URL?
     private let processes: () -> [Proc]
@@ -78,8 +88,11 @@ import AppKit
             let row = rows.first { $0.id == id }
             let isRunning = row?.server != nil
             switch current {
-            case .starting, .didntStart, .folderNotFound:
-                if isRunning || row == nil { activity[id] = nil }
+            case .starting(_, let since):
+                // Its row moves once it's up, which puts another under the pointer.
+                if row == nil || isRunning && now.timeIntervalSince(since) > Self.doubleClick { activity[id] = nil }
+            case .didntStart, .folderNotFound:
+                if isRunning { activity[id] = nil }
             case .didntStop:
                 if !isRunning { activity[id] = nil }
             case .stopping(let since, let signal, let thenStart):
@@ -95,6 +108,19 @@ import AppKit
                 }
             }
         }
+        settle()
+    }
+
+    private func settle() {
+        let running = Set(rows.filter { row in
+            row.isDev && (activity[row.id]?.isBusy == true ? self.running.contains(row.id) : row.server != nil)
+        }.map(\.id))
+        if running != self.running { self.running = running }
+    }
+
+    /// What went wrong is shown until the panel closes.
+    func clearFailures() {
+        activity = activity.filter(\.value.isBusy)
     }
 
     /// Ending before it opens a port, it didn't start. Or just after: a second Next.js in one folder
@@ -126,8 +152,8 @@ import AppKit
         case .stopping:
             return
         case .starting(let pid, let since):
-            // Stop appears where Start was clicked: a double-click's second click isn't meant for it.
-            guard now.timeIntervalSince(since) > 0.5 else { return }
+            // Stop appears where Start was clicked.
+            guard now.timeIntervalSince(since) > Self.doubleClick else { return }
             send(signal, to: [pid])
         default:
             if let server = row.server { send(signal, to: server.pids) }

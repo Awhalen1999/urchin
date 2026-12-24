@@ -11,8 +11,9 @@ nonisolated struct Row: Identifiable, Equatable, Sendable {
 
     static func rows(servers: [Server], saved: [SavedServer]) -> [Row] {
         var left = saved
-        // What Urchin started takes its place first.
-        var rows = (servers.filter { $0.main.saved != nil } + servers.filter { $0.main.saved == nil }).map { server in
+        func best(_ server: Server) -> Int { saved.map { fit($0, server) }.max() ?? 0 }
+        // The best fit takes its place first, whatever order the scan found them in.
+        var rows = servers.sorted { (best($0), $1.port) > (best($1), $0.port) }.map { server in
             let mine = left.filter { fit($0, server) > 0 }.max { fit($0, server) < fit($1, server) }
             left.removeAll { $0.id == mine?.id }
             return Row(server: server, saved: mine)
@@ -24,9 +25,10 @@ nonisolated struct Row: Identifiable, Equatable, Sendable {
         }
     }
 
-    /// Zero is no fit. The closest folder wins, then the script, and a worktree inside it is its own project.
+    /// Zero is no fit. The one Urchin started wins, then the closest folder, then the script. A worktree
+    /// inside it is its own project.
     private static func fit(_ saved: SavedServer, _ server: Server) -> Int {
-        if let started = server.main.saved { return started == saved.id ? 1 : 0 }
+        if let started = server.main.saved { return started == saved.id ? .max : 0 }
         guard let project = server.project, isInside(saved.folder, project.path),
               isInside(server.main.cwd, saved.folder) else { return 0 }
         return saved.folder.count * 2 + (server.main.script.map(saved.command.contains) == true ? 1 : 0)

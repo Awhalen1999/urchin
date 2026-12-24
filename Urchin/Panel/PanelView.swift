@@ -12,17 +12,19 @@ struct PanelView: View {
     @Environment(\.openWindow) private var openWindow
     /// Held from the moment it opens, so Escape closes it like a menu.
     @FocusState private var isFocused: Bool
-    /// What wasn't running when the panel opened. It stays in Your servers until the panel closes, so
-    /// starting one never moves its row.
-    @State private var ready: Set<Row.ID> = []
     @State private var hovered: Row.ID?
     /// Where the pointer was when the rows last changed. Hover waits for it to move, so a row
     /// sliding up under a resting pointer never puts Stop under it.
     @State private var restingPointer: CGPoint?
+    /// What leaves goes at once, so nothing fades over what takes its place.
+    private static let arriving = AnyTransition.asymmetric(insertion: .opacity, removal: .opacity.animation(nil))
 
     var body: some View {
         let rows = ports.rows
+        let running = rows.filter { ports.running.contains($0.id) }
+        let yours = rows.filter { $0.isDev && !ports.running.contains($0.id) }
         let others = rows.filter { !$0.isDev }
+        let sections = [running, yours, others].map { $0.map(\.id) }
         VStack(spacing: 0) {
             header("Running") {
                 MoreMenu(updater: updater)
@@ -30,7 +32,7 @@ struct PanelView: View {
             }
             .frame(height: Theme.headerHeight)
 
-            list(rows, others)
+            list(running, yours, others)
 
             Divider()
                 .padding(.horizontal, Theme.headerInset)
@@ -69,32 +71,27 @@ struct PanelView: View {
         .focusable()
         .focusEffectDisabled()
         .focused($isFocused)
-        .onAppear {
-            isFocused = true
-            ready = Set(ports.rows.filter { $0.server == nil }.map(\.id))
-        }
+        .onAppear { isFocused = true }
+        .onDisappear { ports.clearFailures() }
+        // A row whose Stop button went as it was clicked never hears the pointer leave.
+        .onHover { if !$0 { hovered = nil } }
         .onExitCommand { dismiss() }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: rows.map(\.id))
-        .onChange(of: rows.map(\.id)) {
+        // By count, so adding a running server, which changes its row's id, doesn't blink.
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: sections.map(\.count))
+        .onChange(of: sections) {
             hovered = nil
             restingPointer = NSEvent.mouseLocation
         }
     }
 
-    private func list(_ rows: [Row], _ others: [Row]) -> some View {
-        let running = rows.filter { $0.isDev && !ready.contains($0.id) }
-        let yours = rows.filter { ready.contains($0.id) }
-        return ScrollViewReader { list in
+    private func list(_ running: [Row], _ yours: [Row], _ others: [Row]) -> some View {
+        ScrollViewReader { list in
             ScrollView {
                 VStack(spacing: 0) {
                     if running.isEmpty, ports.saved.isEmpty {
                         NothingRunning(add: addFolders)
                     } else {
-                        // Rows hold their section while the panel is open, so a note can stop being true.
-                        // It goes, and its space stays.
-                        if running.isEmpty {
-                            note(yours.contains { $0.server != nil } ? "" : "Nothing running")
-                        }
+                        if running.isEmpty { note("Nothing running") }
                         ForEach(running) { row($0) }
                         header("Your servers") {
                             IconButton(symbol: "plus", label: "Add a Server", action: addFolders)
@@ -103,7 +100,7 @@ struct PanelView: View {
                         if ports.saved.isEmpty {
                             note("Add a project to start it from here.")
                         } else if yours.isEmpty {
-                            note(running.contains { $0.server == nil } ? "" : "All running")
+                            note("All running")
                         }
                         ForEach(yours) { row($0, isCompact: true) }
                     }
@@ -116,6 +113,8 @@ struct PanelView: View {
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
+            // One flashes each time the panel grows.
+            .scrollIndicators(.never)
             .frame(maxHeight: Theme.listHeight)
             .fixedSize(horizontal: false, vertical: true)
             .onChange(of: showAll) { list.scrollTo("Other ports", anchor: .top) }
@@ -139,6 +138,7 @@ struct PanelView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, Theme.rowLeading + Theme.statusWidth + Theme.rowSpacing)
             .frame(height: Theme.savedRowHeight)
+            .transition(Self.arriving)
     }
 
     private func row(_ row: Row, isCompact: Bool = false) -> some View {
@@ -153,7 +153,7 @@ struct PanelView: View {
                 hovered = nil
             }
         }, edit: edit)
-        .transition(.opacity)
+        .transition(Self.arriving)
     }
 
     private func edit(_ id: SavedServer.ID) {

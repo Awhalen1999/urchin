@@ -36,7 +36,7 @@ struct MoreMenu: NSViewRepresentable {
             menu.addItem(withTitle: "About Urchin", action: #selector(about), keyEquivalent: "").target = self
             menu.addItem(.separator())
             menu.addItem(withTitle: "Quit Urchin", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-            let below = NSPoint(x: 0, y: button.isFlipped ? button.bounds.maxY + 4 : -4)
+            let below = NSPoint(x: 0, y: button.isFlipped ? button.bounds.maxY + Theme.menuGap : -Theme.menuGap)
             menu.popUp(positioning: nil, at: below, in: button)
         }
 

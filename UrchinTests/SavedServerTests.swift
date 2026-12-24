@@ -62,6 +62,11 @@ final class SavedServerTests {
         #expect(byScript.map { $0.server != nil } == [false, true])
         let byLabel = Row.rows(servers: [server(folder, script: "preview", startedFor: dev.id)], saved: [dev, preview])
         #expect(byLabel.map { $0.server != nil } == [true, false])
+        // Whichever the scan finds first, "dev" is the one running its script.
+        let both = [server(folder, port: 1, script: "storybook"), server(folder, port: 2, script: "dev")]
+        for found in [both, both.reversed()] {
+            #expect(Row.rows(servers: found, saved: [dev]).first { $0.saved == dev }?.server?.port == 2)
+        }
         // A third one running is its own row.
         let all = Row.rows(servers: [1, 2, 3].map { server(folder, port: $0) }, saved: [dev, preview])
         #expect(all.map(\.name) == ["dev", "preview", "shop"])
@@ -96,17 +101,59 @@ final class SavedServerTests {
 
         // Up for a moment, like a second Next.js in one folder.
         ports.start(shop)
-        ports.refresh([server(shop.folder, startedFor: shop.id)], at: .now)
+        ports.refresh([server(shop.folder, startedFor: shop.id)], at: .now + 1)
         #expect(ports.activity.isEmpty)
         exit?(20)
         while ports.activity.isEmpty { await Task.yield() }
         #expect(ports.activity[id] == .didntStart)
+
+        // Closing the panel clears what went wrong, and leaves one that's starting alone.
+        ports.clearFailures()
+        #expect(ports.activity.isEmpty)
+        ports.start(shop)
+        ports.clearFailures()
+        #expect(ports.activity[id]?.isBusy == true)
 
         let gone = SavedServer(name: "gone", folder: "\(root)/gone", command: "pnpm dev")
         let failing = Ports(launch: { _, _ in throw CocoaError(.fileNoSuchFile) })
         failing.saved = [gone]
         failing.start(gone)
         #expect(failing.activity[gone.id.uuidString] == .folderNotFound)
+    }
+
+    @Test func aRowMovesOnceItsUpOrStopped() throws {
+        let shop = SavedServer(name: "shop", folder: try project("shop", git: true), command: "pnpm dev")
+        let id = shop.id.uuidString
+        let ports = Ports(processes: { [Proc(pid: 1, parent: 0, group: 1), Proc(pid: 20, parent: 0, group: 20)] },
+                          signal: { _, _ in }, launch: { _, _ in 20 })
+        ports.saved = [shop]
+        let up = server(shop.folder)
+        let start = Date(timeIntervalSince1970: 0)
+        func isRunning(_ servers: [Server], at seconds: TimeInterval) -> Bool {
+            ports.refresh(servers, at: start + seconds)
+            return ports.running == [id]
+        }
+
+        ports.start(shop, at: start)
+        #expect(!isRunning([], at: 0.25))
+        // Up already, but a double-click's second click may still be coming.
+        #expect(!isRunning([up], at: 0.4))
+        #expect(isRunning([up], at: 0.75))
+
+        ports.stop(try #require(ports.rows.first), thenStart: true, at: start + 2)
+        #expect(isRunning([], at: 2.5))
+        #expect(isRunning([], at: 3))
+        #expect(ports.activity[id] == .starting(20, since: start + 3))
+        #expect(isRunning([up], at: 4))
+
+        ports.stop(try #require(ports.rows.first), at: start + 5)
+        #expect(isRunning([], at: 5.5))
+        #expect(!isRunning([], at: 6))
+
+        // Stopped before it was up, it was never in Running.
+        ports.start(shop, at: start + 7)
+        ports.stop(try #require(ports.rows.first), at: start + 8)
+        #expect(!isRunning([], at: 8.5))
     }
 
     @Test func restartIsStopThenStart() throws {

@@ -17,6 +17,7 @@ enum Theme {
     static let buttonSize: CGFloat = 26
     static let buttonRadius: CGFloat = 6
     static let buttonGap: CGFloat = 2
+    static let menuGap: CGFloat = 4
 
     static let rowHeight: CGFloat = 46
     static let otherRowHeight: CGFloat = 40

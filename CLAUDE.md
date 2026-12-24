@@ -59,9 +59,9 @@ and owns the code end to end, up to the commit.
   lockfile says ("pnpm dev"). + on a running server adds that one: with its
   script, or else the command that was typed, to check in the window.
 - The panel has three sections, and a server is in one of them: **Running**,
-  **Your servers** (the ones that aren't), and **Other ports**. A row never changes
-  section while the panel is open: one you start turns green where it is, and
-  moves up the next time the panel opens.
+  **Your servers** (the ones that aren't), and **Other ports**. One you start says
+  "Starting…" where it is and moves up into Running once it's up; one you stop moves
+  back down once it's stopped. A restart stays where it is throughout.
 - A running row shows the name, the process and how long it's been running in
   its largest unit ("node · 2 hours", or "just now" under a minute), and the
   port. One of your servers shows its name and command. An other port shows the
@@ -72,9 +72,12 @@ and owns the code end to end, up to the commit.
   port, however long that takes. Ending before then, or within 10 seconds of the
   start, it says "Didn’t start" and offers Show Log. A folder that's gone says
   "Folder not found" and offers Edit….
+- What went wrong stays on its row until the panel closes. If it happens while the
+  panel is closed, it's there the next time it opens.
 - Starting never opens the browser, and servers keep running when Urchin quits.
 - A server started elsewhere, by an agent or in a terminal, is still yours when it
-  works in the same folder. Restart moves it to Urchin.
+  works in the same folder. With two there, it's the one running its script. Restart
+  moves it to Urchin.
 - What Urchin starts writes to `~/Library/Logs/Urchin/<name>.log`, emptied on each
   start. Show Log opens it in Console.
 - **Your Servers** is the one window: add, duplicate, edit and remove. Edits save as
@@ -157,8 +160,8 @@ scripts/     release.sh and the install window
   belong to the app icon and the website, never the app's UI.
 - Every size and spacing in a view comes from `Panel/Theme.swift`. A raw number
   in a view is a bug (0 is fine).
-- Rows come and go with a quick fade, and none under Reduce Motion. Hover and
-  presses change at once.
+- Rows come in with a quick fade and go at once, so nothing fades over what takes
+  its place. No fade under Reduce Motion. Hover and presses change at once.
 
 ## Naming
 
@@ -298,6 +301,8 @@ repo replaces.
 - **Rows in a `MenuBarExtra` window get hover, clicks and right-click menus.**
   `onHover`, `onTapGesture` and `.contextMenu` all work, and choosing from the
   context menu leaves the panel open. (Checked in a cua Space.)
+- **A row leaves at once with `.opacity.animation(nil)`.** `.identity` as the removal keeps it, solid,
+  until everything else has finished moving. (Checked in the `urchin` Space, 2026-12-24.)
 - **What Stop signals.** From each of the server's processes, up through parents
   in the same process group that run nothing else, and everything below. It
   takes `npm exec` and nodemon, uv and uvicorn's reloader, and the wrapper shell

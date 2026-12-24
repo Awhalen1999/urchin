@@ -70,7 +70,7 @@ struct ServerRow: View {
                 Text(server.isDev ? "\(server.main.name.lowercased()) · \(age)" : age).foregroundStyle(.secondary)
             } else {
                 Text(row.saved?.command ?? "")
-                    .font(Theme.mono(isCompact ? .callout : .subheadline))
+                    .font(Theme.mono(.callout))
                     .foregroundStyle(.secondary)
             }
         }
