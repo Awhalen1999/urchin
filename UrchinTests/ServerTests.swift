@@ -109,6 +109,11 @@ final class ServerTests {
         let all = servers(listener(pid: 1, port: 60123, saved: id, cwd: app), listener(pid: 2, port: 60124, saved: id, cwd: app))
         #expect(all.map(\.ports) == [[60123, 60124]])
         #expect(all.first?.isDev == true)
+        // macOS's own programs hide the label, and npm has no port.
+        let ruby = servers(listener(pid: 1, group: 1, port: nil, name: "npm", saved: id, cwd: app),
+                           listener(pid: 3, parent: 2, group: 1, port: 4000, name: "ruby", cwd: app, start: 1))
+        #expect(ruby.map(\.ports) == [[4000]])
+        #expect(ruby.first?.saved == id && ruby.first?.main.name == "ruby")
     }
 
     @Test func anOtherPortIsNamedByItsAppAndSaysIfItsMacOS() {
@@ -124,7 +129,7 @@ final class ServerTests {
     }
 
     @Test func howLongItsBeenRunning() {
-        let server = Server(ports: [3000], pids: [1], main: listener(cwd: "/"), project: nil)
+        let server = Server(ports: [3000], pids: [1], main: listener(cwd: "/"), saved: nil, project: nil)
         let at = { Date(timeIntervalSince1970: $0) }
         #expect(server.age(at: at(59)) == "just now")
         #expect(server.age(at: at(60)) == "1 minute")
@@ -133,7 +138,7 @@ final class ServerTests {
     }
 }
 
-func listener(pid: pid_t = 1, parent: pid_t = 0, group: pid_t = 0, port: UInt16 = 3000, name: String = "node",
+func listener(pid: pid_t = 1, parent: pid_t = 0, group: pid_t = 0, port: UInt16? = 3000, name: String = "node",
               script: String? = nil, saved: UUID? = nil, path: String = "/opt/homebrew/bin/node", cwd: String,
               start: TimeInterval = 0) -> Listener {
     Listener(pid: pid, parent: parent, group: group, port: port, arguments: [name], script: script, saved: saved,

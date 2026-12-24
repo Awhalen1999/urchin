@@ -8,32 +8,78 @@ nonisolated struct SavedServer: Codable, Identifiable, Equatable, Sendable {
     var command: String
 
     var folderExists: Bool { FileManager.default.fileExists(atPath: folder) }
-    // ponytail: two servers with one name share a log. Add the id if that turns up.
-    var log: URL {
-        .libraryDirectory.appending(path: "Logs/Urchin/\(name.replacing("/", with: "-")).log")
-    }
+    // ponytail: two servers renamed to one name share a log. Add the id if that turns up.
+    var log: URL { Self.logs.appending(path: "\(name.replacing("/", with: "-")).log") }
+    static let logs = URL.libraryDirectory.appending(path: "Logs/Urchin")
 
     /// The variable that says which saved server a process was started for.
     static let label = "URCHIN_SERVER"
 
-    /// Through the user's own shell and its setup, so it finds what Terminal finds.
-    func launch(onExit: @escaping @Sendable (pid_t) -> Void) throws -> pid_t {
-        try FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
+    /// Its process, and whether it ended without an error.
+    typealias OnExit = @Sendable (pid_t, Bool) -> Void
+
+    func launch(onExit: @escaping OnExit) throws -> pid_t {
+        try FileManager.default.createDirectory(at: Self.logs, withIntermediateDirectories: true)
         try Data().write(to: log)
         let output = try FileHandle(forWritingTo: log)
-        let environment = ProcessInfo.processInfo.environment
+        let process = shell(command, setting: Self.label, to: id.uuidString)
+        process.standardInput = try Self.openInput()
+        process.standardOutput = output
+        process.standardError = output
+        process.terminationHandler = {
+            onExit($0.processIdentifier, $0.terminationReason == .exit && $0.terminationStatus == 0)
+        }
+        try process.run()
+        return process.processIdentifier
+    }
 
+    /// In its folder, through the user's own shell and its setup, so it finds what Terminal finds.
+    private func shell(_ command: String, setting variable: String, to value: String) -> Process {
+        let environment = ProcessInfo.processInfo.environment
         let process = Process()
         process.executableURL = URL(filePath: environment["SHELL"] ?? "/bin/zsh")
         process.arguments = ["-ilc", command]
         process.currentDirectoryURL = URL(filePath: folder)
-        process.environment = environment.merging([Self.label: id.uuidString]) { $1 }
-        process.standardInput = try Self.openInput()
-        process.standardOutput = output
-        process.standardError = output
-        process.terminationHandler = { onExit($0.processIdentifier) }
-        try process.run()
-        return process.processIdentifier
+        process.environment = environment.merging([variable: value]) { $1 }
+        return process
+    }
+
+    /// Why it can't start, as far as anyone can tell without starting it. When in doubt it says nothing.
+    func problem() async -> String? {
+        guard folderExists else { return "Folder not found" }
+        let words = command.split(separator: " ").map(String.init)
+        guard let program = words.first, program.allSatisfy({ $0.isLetter || $0.isNumber || "._-+/".contains($0) }) else { return nil }
+        guard await finds(program) else { return "Command not found: \(program)" }
+        // pnpm, yarn and bun run an installed program by the same name too.
+        guard let script = script(in: words), !Self.scripts(in: package).contains(script),
+              !FileManager.default.fileExists(atPath: "\(package)/node_modules/.bin/\(script)") else { return nil }
+        return "Script not found: \(script)"
+    }
+
+    /// "dev" in "npm run dev" and "pnpm dev". With an option it may be another folder's.
+    private func script(in words: [String]) -> String? {
+        guard Self.packageManagers.contains(words[0]) else { return nil }
+        if words.count == 3, words[1] == "run", !words[2].contains(".") { return words[2] }
+        // npm has a `start` of its own.
+        return words.count == 2 && words[0] != "npm" && Self.kinds.contains(words[1]) ? words[1] : nil
+    }
+
+    /// The nearest folder, going up, with a package.json: where npm looks.
+    private var package: String {
+        sequence(first: folder) { $0 == "/" ? nil : ($0 as NSString).deletingLastPathComponent }
+            .first { FileManager.default.fileExists(atPath: "\($0)/package.json") } ?? folder
+    }
+
+    /// The program goes in as a variable, so the shell only ever looks for what's typed, and never runs it.
+    private func finds(_ program: String) async -> Bool {
+        await withCheckedContinuation { found in
+            let process = shell("command -v \"$URCHIN_PROGRAM\"", setting: "URCHIN_PROGRAM", to: program)
+            process.standardInput = FileHandle.nullDevice
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            process.terminationHandler = { found.resume(returning: $0.terminationStatus == 0) }
+            do { try process.run() } catch { found.resume(returning: true) }
+        }
     }
 
     /// An input that never closes, even when Urchin quits: watchers like esbuild end when theirs does.
@@ -60,10 +106,23 @@ nonisolated extension SavedServer {
         return (projects.isEmpty ? [folder] : projects).map(SavedServer.init(folder:))
     }
 
-    /// Likeliest first.
+    static let packageManagers = ["npm", "pnpm", "yarn", "bun"]
+
+    /// The scripts that start something, likeliest first.
+    private static let kinds = ["dev", "start", "serve", "preview", "storybook"]
+
+    /// What it would likely run: those scripts, "dev:web" with "dev", and Docker, which often runs beside
+    /// the first.
     static func commands(in folder: String) -> [String] {
-        let scripts = scripts(in: folder)
-        return ["dev", "start", "serve", "preview"].filter(scripts.contains).map { command($0, in: folder) }
+        let scripts = scripts(in: folder).sorted()
+        var commands = kinds.flatMap { kind in
+            scripts.filter { $0 == kind || $0.hasPrefix("\(kind):") }
+        }.map { command($0, in: folder) }
+        if ["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"]
+            .contains(where: { FileManager.default.fileExists(atPath: "\(folder)/\($0)") }) {
+            commands.insert("docker compose up", at: min(1, commands.count))
+        }
+        return commands
     }
 
     static func command(_ script: String, in folder: String) -> String {

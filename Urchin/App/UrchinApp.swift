@@ -6,7 +6,7 @@ struct UrchinApp: App {
     @State private var updater: Updater
     /// The count while the panel's open. A count that changes width moves the panel under the pointer.
     @State private var heldCount: Int?
-    /// The server showing in the Your Servers window.
+    /// The server showing in the Saved Servers window.
     @State private var selected: SavedServer.ID?
 
     init() {
@@ -26,15 +26,15 @@ struct UrchinApp: App {
     var body: some Scene {
         MenuBarExtra {
             PanelView(ports: ports, updater: updater, selected: $selected)
-                .onAppear { heldCount = ports.devCount }
+                .onAppear { heldCount = ports.running.count }
                 .onDisappear { heldCount = nil }
         } label: {
             MenuBarLabel(ports: ports, heldCount: heldCount)
         }
         .menuBarExtraStyle(.window)
 
-        Window("Your Servers", id: YourServers.id) {
-            YourServers(ports: ports, selected: $selected)
+        Window("Saved Servers", id: SavedServersWindow.id) {
+            SavedServersWindow(ports: ports, selected: $selected)
         }
         .windowResizability(.contentSize)
         .defaultLaunchBehavior(.suppressed)
@@ -48,7 +48,7 @@ private struct MenuBarLabel: View {
     let heldCount: Int?
 
     var body: some View {
-        let count = heldCount ?? ports.devCount
+        let count = heldCount ?? ports.running.count
         Image(.menuBarIcon)
         if count > 0 {
             Text("\(count)")

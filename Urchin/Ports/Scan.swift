@@ -1,12 +1,13 @@
 import Darwin
 import Foundation
 
-/// A TCP port in the listening state, and the process holding it.
+/// A process and a TCP port it's listening on.
 nonisolated struct Listener: Equatable, Sendable {
     let pid: pid_t
     let parent: pid_t
     let group: pid_t
-    let port: UInt16
+    /// A command Urchin started has none until it opens one, and some never do.
+    let port: UInt16?
     let arguments: [String]
     /// The package.json script that ran it.
     let script: String?
@@ -43,15 +44,19 @@ nonisolated enum Scan {
     static func listeners() -> [Listener] {
         pids().flatMap { pid -> [Listener] in
             let ports = listeningPorts(pid)
-            guard !ports.isEmpty, let info = info(pid) else { return [] }
+            guard !ports.isEmpty || writesToLog(pid), let info = info(pid) else { return [] }
             let path = executable(pid)
             let (arguments, environment) = command(pid)
             let start = Date(timeIntervalSince1970: TimeInterval(info.pbi_start_tvsec))
             let cwd = cwd(pid) ?? "/"
-            return ports.map {
+            // One a command left behind on purpose, like Colima's, isn't part of it: Ctrl-C wouldn't end it.
+            let isDaemon = info.pbi_ppid == 1 && getsid(pid) == pid
+            let saved = isDaemon ? nil : environment[SavedServer.label].flatMap(UUID.init)
+            guard !ports.isEmpty || saved != nil else { return [] }
+            return (ports.isEmpty ? [nil] : ports.map(Optional.init)).map {
                 Listener(pid: pid, parent: pid_t(info.pbi_ppid), group: pid_t(info.pbi_pgid), port: $0,
                          arguments: arguments, script: environment["npm_lifecycle_event"],
-                         saved: environment[SavedServer.label].flatMap(UUID.init), path: path, cwd: cwd, start: start)
+                         saved: saved, path: path, cwd: cwd, start: start)
             }
         }
     }
@@ -95,6 +100,15 @@ nonisolated enum Scan {
         return ports
     }
 
+    private static func writesToLog(_ pid: pid_t) -> Bool {
+        [STDOUT_FILENO, STDERR_FILENO].contains { fd in
+            var file = vnode_fdinfowithpath()
+            let size = Int32(MemoryLayout<vnode_fdinfowithpath>.size)
+            return proc_pidfdinfo(pid, fd, PROC_PIDFDVNODEPATHINFO, &file, size) == size
+                && string(file.pvip.vip_path).hasPrefix(SavedServer.logs.path + "/")
+        }
+    }
+
     private static func executable(_ pid: pid_t) -> String {
         var path = [UInt8](repeating: 0, count: Int(MAXPATHLEN) * 4)
         let length = proc_pidpath(pid, &path, UInt32(path.count))
@@ -105,7 +119,12 @@ nonisolated enum Scan {
         var info = proc_vnodepathinfo()
         let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
         guard proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { return nil }
-        return withUnsafeBytes(of: info.pvi_cdir.vip_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        return string(info.pvi_cdir.vip_path)
+    }
+
+    /// C's fixed-size strings come to Swift as tuples.
+    private static func string<Characters>(_ characters: Characters) -> String {
+        withUnsafeBytes(of: characters) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
     }
 
     /// A process's arguments and environment. macOS hides the environment of its own programs.

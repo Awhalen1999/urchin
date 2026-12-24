@@ -1,18 +1,22 @@
 import Foundation
 
-/// A command and every port it listens on.
+/// A command and every port it listens on. One that Urchin started may have none, like `docker compose up`:
+/// its containers' ports are Docker's.
 nonisolated struct Server: Equatable, Sendable {
     /// A click opens the first.
     let ports: [UInt16]
     let pids: [pid_t]
-    /// Its oldest process.
+    /// Its oldest process that listens, or else its oldest.
     let main: Listener
+    /// The one it was started for.
+    let saved: SavedServer.ID?
     /// An other port has none.
     let project: URL?
 
-    var port: UInt16 { ports[0] }
+    var id: String { saved?.uuidString ?? "\(ports[0])" }
+    var port: UInt16? { ports.first }
     var isDev: Bool { project != nil }
-    var url: URL { URL(string: "http://localhost:\(port)")! }
+    var url: URL? { port.flatMap { URL(string: "http://localhost:\($0)") } }
 
     /// A dev server's project, or else the app ("Discord", not "Discord Helper (Renderer)"), the MCP
     /// server or the process.
@@ -47,28 +51,32 @@ nonisolated struct Server: Equatable, Sendable {
             groups.append(joined + [listener])
         }
         return groups.map { group in
-            let main = group.min { ($0.start, $0.pid, $0.port) < ($1.start, $1.pid, $1.port) }!
+            let main = group.min {
+                ($0.port == nil ? 1 : 0, $0.start, $0.pid, $0.port ?? 0) < ($1.port == nil ? 1 : 0, $1.start, $1.pid, $1.port ?? 0)
+            }!
             let isDebugger = { (port: UInt16) in (9229...9239).contains(port) ? 1 : 0 }
-            let all = Set(group.map(\.port)).sorted { (isDebugger($0), $0) < (isDebugger($1), $1) }
+            let all = Set(group.compactMap(\.port)).sorted { (isDebugger($0), $0) < (isDebugger($1), $1) }
             let usual = all.filter { $0 <= 49151 }
             let ports = usual.isEmpty ? all : usual
-            return Server(ports: ports, pids: Set(group.map(\.pid)).sorted(), main: main,
-                          project: isDev(main, port: ports[0], home: home) ? project(of: main.cwd, home: home) : nil)
+            let saved = group.lazy.compactMap(\.saved).first
+            let isDev = saved != nil || isDev(main, port: ports.first ?? 0, home: home)
+            return Server(ports: ports, pids: Set(group.map(\.pid)).sorted(), main: main, saved: saved,
+                          project: isDev ? project(of: main.cwd, home: home) : nil)
         }
     }
 
     /// A parent and what it runs, like wrangler's workers, are one only in the same process group: an agent
-    /// gives what it runs a group of its own.
+    /// gives what it runs a group of its own. Urchin does too, and macOS's own programs, like its Ruby, hide
+    /// the label.
     private static func sameCommand(_ a: Listener, _ b: Listener) -> Bool {
-        if a.pid == b.pid || a.port == b.port { return true }
-        if let saved = a.saved, saved == b.saved { return true }
+        if a.pid == b.pid || a.port != nil && a.port == b.port { return true }
+        if a.saved != nil || b.saved != nil, a.saved == b.saved || a.group == b.group { return true }
         return (a.pid == b.parent || b.pid == a.parent) && a.group == b.group && a.mcp == nil && b.mcp == nil
     }
 
     /// Below 1024 are system ports.
     private static func isDev(_ main: Listener, port: UInt16, home: String) -> Bool {
-        main.saved != nil
-            || main.mcp == nil && (1024...49151).contains(port) && main.cwd.hasPrefix(home + "/")
+        main.mcp == nil && (1024...49151).contains(port) && main.cwd.hasPrefix(home + "/")
     }
 
     /// The nearest folder, going up, that holds a `.git` (a repository or a worktree), or else the

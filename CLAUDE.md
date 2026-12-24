@@ -18,7 +18,7 @@ and owns the code end to end, up to the commit.
 3. **Linear behavior.** One owner per piece of state, no state that can
    contradict another.
 4. **The system is the truth.** What's running is what's listening right now, never
-   remembered. The one thing Urchin saves is your servers: a name, a folder and a
+   remembered. The one thing Urchin saves is the saved servers: a name, a folder and a
    command each. No database, no history.
 5. **One thing perfectly.** A feature that dilutes the core gets cut, not
    half-built.
@@ -45,6 +45,9 @@ and owns the code end to end, up to the commit.
   processes, a debugger. One server is one row, showing its first port and how
   many more ("+1"); a click opens the first. A debugger's port (9229 to 9239)
   comes last, and ports above 49151 only count when there's no other.
+- A command Urchin started may have no port, like `docker compose up`, whose ports
+  are Docker's. Still going after 10 seconds, it's running: its row has no port, and
+  a click shows its log. A port that opens later shows up as usual.
 - A server is a **dev server** when it works in a project folder (inside the
   user's home folder, but not the home folder itself) and listens on a port from
   1024 to 49151 (below that are system ports; above, macOS hands ports out to
@@ -54,44 +57,52 @@ and owns the code end to end, up to the commit.
   folder up, that holds a `.git` (a repository or a worktree), or else the working
   folder itself. Two servers in one project are two rows with the same name; the
   process and port tell them apart.
-- **Your servers** are the ones the user added. Adding a folder adds every project
+- **Saved servers** are the ones the user added. Adding a folder adds every project
   with a `dev` script in it, up to two folders down, with the command its
-  lockfile says ("pnpm dev"). + on a running server adds that one: with its
-  script, or else the command that was typed, to check in the window.
+  lockfile says ("pnpm dev"). A project picked again is added again, for another
+  command: "shop 2", with the first one it isn't using. + on a running server adds
+  that one: with its script, or else the command that was typed, to check in the window.
 - The panel has three sections, and a server is in one of them: **Running**,
-  **Your servers** (the ones that aren't), and **Other ports**. One you start says
+  **Saved** (the saved servers that aren't), and **Other ports**. One you start says
   "Starting…" where it is and moves up into Running once it's up; one you stop moves
   back down once it's stopped. A restart stays where it is throughout.
 - A running row shows the name, the process and how long it's been running in
   its largest unit ("node · 2 hours", or "just now" under a minute), and the
-  port. One of your servers shows its name and command. An other port shows the
+  port. A saved server shows its name and command. An other port shows the
   process, and how long, or "macOS" for macOS's own.
 - Rows sort by name, then port, so a server that restarts keeps its place and
   a new one lands where you'd look for it.
 - A click starts a stopped server, once: it says "Starting…" until it opens a
-  port, however long that takes. Ending before then, or within 10 seconds of the
-  start, it says "Didn’t start" and offers Show Log. A folder that's gone says
-  "Folder not found" and offers Edit….
-- What went wrong stays on its row until the panel closes. If it happens while the
+  port, or has gone 10 seconds without one. Ending within 10 seconds, it says "Didn’t
+  start", or "Finished" when it ended without an error, as `docker compose up -d` does,
+  and offers Show Log. A folder that's gone says "Folder not found" and offers Edit….
+- How it ended stays on its row until the panel closes. If it happens while the
   panel is closed, it's there the next time it opens.
 - Starting never opens the browser, and servers keep running when Urchin quits.
-- A server started elsewhere, by an agent or in a terminal, is still yours when it
-  works in the same folder. With two there, it's the one running its script. Restart
-  moves it to Urchin.
+- A server started elsewhere, by an agent or in a terminal, is still the saved one when
+  it works in the same folder. With two there, it's the one running its script, and one
+  running another script has a row of its own. Restart moves it to Urchin.
 - What Urchin starts writes to `~/Library/Logs/Urchin/<name>.log`, emptied on each
   start. Show Log opens it in Console.
-- **Your Servers** is the one window: add, duplicate, edit and remove. Edits save as
-  they're typed.
+- **Saved Servers** is the one window: add, duplicate, edit and remove. Edits save as
+  they're typed, and it says "Saved automatically". The ••• menu opens it too, without
+  adding anything. The command field suggests the folder's scripts that start something,
+  and `docker compose up` when it has a compose file.
+- Under the command is one quiet line: what the server is doing, or why it can't start
+  ("Command not found: pnpm", "Script not found: dev"). It's only what can be told
+  without running it, it stays quiet when it isn't sure, and it never holds back Start.
+- Removing a server asks first, and says no files are deleted. "Don’t ask
+  again" is remembered.
 - Urchin looks every 2 seconds, so the panel and the menu bar count are never more
   than that behind.
-- Past 480 pt the list scrolls, and "Show all ports" stays at the bottom. Long
+- Past 480 pt the list scrolls, and "Show other ports" stays at the bottom. Long
   names and commands end in an ellipsis; the port never does.
 - Clicking a running row opens `http://localhost:<port>` in the default browser and
   closes the panel. Right-click has the rest, in one order: Open in Browser and
-  Copy URL (or Start), Show in Finder, Show Log, Restart, Stop, Edit…, Remove from
-  List (or Add to Your Servers).
+  Copy URL (or Start), Show in Finder, Show Log, Restart, Stop, Edit…, Remove…
+  (or Save Server).
 - On hover, Copy URL and Stop take the port's place (with + before them, if it
-  isn't yours yet), so nothing on the row moves, and Copy URL turns into a check
+  isn't saved yet), so nothing on the row moves, and Copy URL turns into a check
   for a moment. They wait for the pointer to move, so a row sliding up under a
   resting pointer never puts Stop under it.
 - Stop ends the whole command, as Ctrl-C would in its terminal, so a watcher
@@ -100,20 +111,22 @@ and owns the code end to end, up to the commit.
   row says "Stopping…" at once and goes when its ports close. A stopping row
   ignores clicks, so a double-clicked Stop never opens the server it's stopping.
   Still listening after 3 seconds, it says "Didn’t stop" and offers Force Stop
-  (`SIGKILL`).
+  (`SIGKILL`). A command Urchin started is stopped once it has ended, not just closed its
+  ports, and one without a port gets 10 seconds more: Docker takes that long to stop a
+  container.
 - Other ports open and copy, but never stop: what holds them (Postgres, Docker,
   macOS, an agent) would start them straight back, or break.
-- The menu bar shows the urchin, with the number of dev servers beside it; with
+- The menu bar shows the urchin, with the number of servers in Running beside it; with
   none, the urchin alone. Other ports never count. While the panel is open the
   count holds still, and catches up when it closes.
 - Escape closes the panel, like a menu.
-- "Show all ports" adds the other ports below the dev servers, quieter, and says
-  how many there are ("2 more"). It's remembered.
-- The ••• menu holds Open at Login, Check for Updates…, About Urchin and Quit Urchin.
-  There's no Settings window and no onboarding.
-- An update found while you're in another app waits at the foot of the panel: "Urchin
-  1.0.1 is available" and Update…. Found right after launch, or by Check for
-  Updates…, Sparkle's own window opens.
+- "Show other ports" adds the other ports below the dev servers, quieter, and says
+  how many there are. It's remembered.
+- The ••• menu holds Saved Servers…, Open at Login, Check for Updates…, About Urchin and
+  Quit Urchin. There's no Settings window and no onboarding.
+- An update found while you're in another app waits in the ••• menu: a dot on •••, and
+  "Update to 1.1.0…" in place of Check for Updates…. Found right after launch, or by
+  Check for Updates…, Sparkle's own window opens.
 - Nothing leaves the Mac. The only network use is Sparkle's update check.
 
 ## Architecture
@@ -121,9 +134,9 @@ and owns the code end to end, up to the commit.
 ```
 Urchin/
   App/       entry point, the menu bar item, the ••• menu, Sparkle
-  Ports/     the scan, the dev server rule, your servers, Start and Stop (no SwiftUI)
+  Ports/     the scan, the dev server rule, saved servers, Start and Stop (no SwiftUI)
   Panel/     the panel, its rows, Theme
-  Window/    the Your Servers window
+  Window/    the Saved Servers window
   Fonts/     JetBrains Mono and its license
   AppIcon.icon
 UrchinTests/
@@ -138,12 +151,13 @@ scripts/     release.sh and the install window
   that's where the tests live.
 - Urchin finds what it started by a label, not by remembering a pid: it sets
   `URCHIN_SERVER` to the saved server's id in the command's environment, and the
-  scan reads it back.
+  scan reads it back. The scan reads what listens, and what writes to one of Urchin's
+  logs, which is how it sees a command without a port.
 - `Ports/` never imports SwiftUI. Views never call libproc, send signals, or touch
   the pasteboard or `NSWorkspace`; they call the model.
-- One owner per piece of state: the ports model owns what's running, your servers
+- One owner per piece of state: the ports model owns what's running, the saved servers
   (`~/Library/Application Support/Urchin/servers.json`), and one activity per row
-  (starting, stopping, or what went wrong). The system owns "Open at Login", read
+  (starting, stopping, or how it ended). The system owns "Open at Login", read
   from `SMAppService` each time
   and never stored.
 - `@Observable` models, main actor by default. The scan runs off the main actor.
@@ -158,6 +172,10 @@ scripts/     release.sh and the install window
   exception is the green, `#30D158` in light and dark.
 - The brand colors (Ink `#2E2E36` to `#0B0B0F`, Silver `#FFFFFF` to `#CFD0D8`)
   belong to the app icon and the website, never the app's UI.
+- The green is only for what's running. The check after Copy URL looks like any other
+  button, and the window's selection and the update dot are the user's accent color.
+- The window is the system's own: `NavigationSplitView`, a grouped `Form`, its buttons in
+  the title bar, no title.
 - Every size and spacing in a view comes from `Panel/Theme.swift`. A raw number
   in a view is a bug (0 is fine).
 - Rows come in with a quick fade and go at once, so nothing fades over what takes
@@ -166,12 +184,14 @@ scripts/     release.sh and the install window
 ## Naming
 
 One name per concept, in code and in copy: **server** (a command and its
-ports), **dev server** (one with a project), **your servers** (`SavedServer` in code),
+ports), **dev server** (one with a project), **saved servers** (`SavedServer` in code),
 **other ports**, **project** (what a dev server is named by), **the panel**,
 **the menu bar count**, **Start**, **Restart**, **Stop** and **Force Stop**.
 
 Copy is plain and short: what happens, in everyday words, the same wording
-wherever the same thing appears. No em dashes, no cute lines, no "Are you
+wherever the same thing appears. It's a **server** when it's something you run, and a **port**
+only when it's the number, or something else holding one. What went wrong reads "Command not
+found: pnpm". Never "your" or "yours". No em dashes, no cute lines, no "Are you
 sure". Say "Nothing running", not "Oops! Something went wrong."
 
 ## Code style
@@ -322,8 +342,18 @@ repo replaces.
   would fail too. (Checked on this Mac and in a cua Space, 2026-12-05.)
 - **A label in the environment finds what Urchin started.** Every process under the
   command inherits it, it survives Urchin quitting, and `KERN_PROCARGS2` reads it
-  back. macOS hides the environment of its own programs (`/usr/bin/ruby`), so
-  those are matched by folder instead.
+  back. macOS hides the environment of its own programs (`/usr/bin/ruby`), so those are
+  found by the process group they share with the command.
+- **Docker holds its containers' ports.** With Colima it's one `ssh` process, whatever the
+  container, so `docker compose up` never listens on anything. It ends about 10 seconds
+  after Ctrl-C when a container ignores `SIGTERM`. (Checked on this Mac, 2026-12-24.)
+- **What a command leaves behind on purpose keeps its label.** A daemon leads a session of
+  its own under `launchd`, and Ctrl-C wouldn't end it, so the scan drops its label. (Checked
+  with a detached Node process, not with Colima starting up.)
+- **A `TextField` writes back more than once.** SwiftUI set the same text up to 7 times
+  for one edit, so a binding that reads a captured value undoes the edit: choosing a
+  suggestion did nothing. The form's binding reads the server afresh. (Checked in the
+  `urchin` Space, 2026-12-24.)
 - **`Process` starts a command as a job.** Each gets a process group of its own, a
   missing folder throws, and it outlives Urchin. `$SHELL -ilc` gives it the PATH a
   terminal has. Its input is an unlinked FIFO opened for reading and writing:
@@ -354,7 +384,7 @@ repo replaces.
   version. Xcode's `python3` still says "Python", hence lowercase names for dev
   servers. Next.js retitles itself "next-server (v…)".
 - **Sparkle hides an update it finds in the background.** For an app with no Dock icon it
-  opens the window behind the others, so Urchin takes over and shows it in the panel.
+  opens the window behind the others, so Urchin takes over and shows it in the ••• menu.
   (Checked in the `urchin` Space, 2026-12-23.)
 - **Testing an update without the public feed.** In the VM, serve `dist/` with `python3 -m http.server
   9000`, point the feed's `enclosure` at `http://127.0.0.1:9000/urchin.dmg`, and `defaults write

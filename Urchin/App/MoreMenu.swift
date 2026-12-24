@@ -5,6 +5,7 @@ import SwiftUI
 /// login checkmark from before a change, and left out ⌘Q until it redrew.
 struct MoreMenu: NSViewRepresentable {
     let updater: Updater
+    let showServers: () -> Void
 
     func makeNSView(context: Context) -> NSButton {
         let image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: "More")!
@@ -17,6 +18,7 @@ struct MoreMenu: NSViewRepresentable {
     func updateNSView(_ button: NSButton, context: Context) {
         context.coordinator.dismiss = context.environment.dismiss
         context.coordinator.updater = updater
+        context.coordinator.showServers = showServers
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -24,20 +26,28 @@ struct MoreMenu: NSViewRepresentable {
     final class Coordinator: NSObject {
         var dismiss: DismissAction?
         var updater: Updater?
+        var showServers: (() -> Void)?
 
         @objc func show(_ button: NSButton) {
             let menu = NSMenu()
+            menu.addItem(withTitle: "Saved Servers…", action: #selector(servers), keyEquivalent: "").target = self
+            menu.addItem(.separator())
             let login = menu.addItem(withTitle: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
             login.target = self
             login.state = LoginItem.isOn ? .on : .off
             #if !DEBUG
-            menu.addItem(withTitle: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "").target = self
+            let update = updater?.newVersion.map { "Update to \($0)…" } ?? "Check for Updates…"
+            menu.addItem(withTitle: update, action: #selector(checkForUpdates), keyEquivalent: "").target = self
             #endif
             menu.addItem(withTitle: "About Urchin", action: #selector(about), keyEquivalent: "").target = self
             menu.addItem(.separator())
             menu.addItem(withTitle: "Quit Urchin", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
             let below = NSPoint(x: 0, y: button.isFlipped ? button.bounds.maxY + Theme.menuGap : -Theme.menuGap)
             menu.popUp(positioning: nil, at: below, in: button)
+        }
+
+        @objc private func servers() {
+            showServers?()
         }
 
         @objc private func toggleLogin() {
@@ -54,7 +64,7 @@ struct MoreMenu: NSViewRepresentable {
             dismiss?()
             let centered = NSMutableParagraphStyle()
             centered.alignment = .center
-            let credits = NSAttributedString(string: "The dev servers running on your Mac", attributes: [
+            let credits = NSAttributedString(string: "Start, stop and open dev servers", attributes: [
                 .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
                 .foregroundColor: NSColor.secondaryLabelColor,
                 .paragraphStyle: centered,

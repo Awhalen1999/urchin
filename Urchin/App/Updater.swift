@@ -1,7 +1,7 @@
 import Sparkle
 
 /// Sparkle, which looks for a new version once a day. One it finds while you're in another app waits
-/// in the panel: Sparkle would open its window behind the others, and Urchin has no Dock icon to say so.
+/// in the ••• menu: Sparkle would open its window behind the others, and Urchin has no Dock icon to say so.
 @Observable
 final class Updater: NSObject, SPUStandardUserDriverDelegate {
     private(set) var newVersion: String?

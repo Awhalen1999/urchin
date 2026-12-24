@@ -5,7 +5,8 @@ import Testing
 /// What Stop ends, and Stop then Force Stop. Every process here is made up: no signal is sent.
 struct StopTests {
     func server(_ pid: pid_t, port: UInt16 = 3000, dev: Bool = true) -> Server {
-        Server(ports: [port], pids: [pid], main: listener(pid: pid, cwd: "/"), project: dev ? URL(filePath: "/Users/me/app") : nil)
+        Server(ports: [port], pids: [pid], main: listener(pid: pid, cwd: "/"), saved: nil,
+               project: dev ? URL(filePath: "/Users/me/app") : nil)
     }
 
     func row(_ server: Server) -> Row { Row(server: server, saved: nil) }
@@ -72,7 +73,7 @@ struct StopTests {
         ports.refresh([server], at: start)
         ports.stop(row(server), at: start)
         #expect(Set(sent) == signals(SIGINT))
-        #expect(ports.activity["3000"] == .stopping(since: start, signal: SIGINT, thenStart: false))
+        #expect(ports.activity["3000"] == .stopping(ports: [3000], since: start, signal: SIGINT, thenStart: false))
 
         // Still listening a second later: it ignored Ctrl-C.
         sent = []
@@ -83,7 +84,7 @@ struct StopTests {
         sent = []
         ports.refresh([server], at: start + 2.9)
         #expect(sent.isEmpty)
-        #expect(ports.activity["3000"] == .stopping(since: start, signal: SIGTERM, thenStart: false))
+        #expect(ports.activity["3000"] == .stopping(ports: [3000], since: start, signal: SIGTERM, thenStart: false))
 
         ports.refresh([server], at: start + 3)
         #expect(ports.activity["3000"] == .didntStop)
@@ -93,7 +94,7 @@ struct StopTests {
         sent = []
         ports.refresh([server], at: start + 4.5)
         #expect(sent.isEmpty)
-        #expect(ports.activity["3000"] == .stopping(since: start + 3, signal: SIGKILL, thenStart: false))
+        #expect(ports.activity["3000"] == .stopping(ports: [3000], since: start + 3, signal: SIGKILL, thenStart: false))
 
         // Its ports closed: the row goes.
         ports.refresh([], at: start + 4.7)
@@ -125,7 +126,7 @@ struct StopTests {
         ports.refresh([], at: start + 0.25)
         table = [proc(20, parent: 10, group: 20), proc(22, parent: 20, group: 20)]
         ports.refresh([server(22)], at: start + 0.5)
-        #expect(ports.activity["3000"] == .stopping(since: start, signal: SIGINT, thenStart: false))
+        #expect(ports.activity["3000"] == .stopping(ports: [3000], since: start, signal: SIGINT, thenStart: false))
         ports.refresh([server(22)], at: start + 1)
         #expect(sent == [SIGINT, SIGINT, SIGTERM, SIGTERM])
         ports.refresh([], at: start + 1.25)

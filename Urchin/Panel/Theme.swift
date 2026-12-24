@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Every size and spacing the panel and the Your Servers window use. Other colors and fonts are the system's.
+/// Every size and spacing the panel and the Saved Servers window use. Other colors and fonts are the system's.
 enum Theme {
     /// #30D158 in light and dark, where the system's green changes.
     static let green = Color(red: 48 / 255, green: 209 / 255, blue: 88 / 255)
@@ -18,6 +18,9 @@ enum Theme {
     static let buttonRadius: CGFloat = 6
     static let buttonGap: CGFloat = 2
     static let menuGap: CGFloat = 4
+    /// The dot on ••• when there's an update.
+    static let badge: CGFloat = 6
+    static let badgeInset: CGFloat = 4
 
     static let rowHeight: CGFloat = 46
     static let otherRowHeight: CGFloat = 40
@@ -47,8 +50,7 @@ enum Theme {
     /// How strongly a tinted button (Stop, Force Stop, a copied check) fills behind its glyph.
     static let tint: Double = 0.2
 
-    static let windowWidth: CGFloat = 640
-    static let windowHeight: CGFloat = 380
-    static let windowListWidth: CGFloat = 210
-    static let windowPadding: CGFloat = 20
+    static let windowWidth: CGFloat = 660
+    static let windowHeight: CGFloat = 280
+    static let windowListWidth: CGFloat = 200
 }

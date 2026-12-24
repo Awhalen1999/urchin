@@ -38,8 +38,30 @@ final class SavedServerTests {
         #expect(SavedServer.found(in: try project("api", scripts: "build")).map(\.command) == [""])
     }
 
+    @Test func itSuggestsWhatAFolderWouldRun() throws {
+        let shop = try project("shop", scripts: "build", "start", "dev:web", "dev", "predev", lockfile: "pnpm-lock.yaml")
+        #expect(SavedServer.commands(in: shop) == ["pnpm dev", "pnpm dev:web", "pnpm start"])
+        try Data().write(to: URL(filePath: "\(shop)/compose.yaml"))
+        #expect(SavedServer.commands(in: shop) == ["pnpm dev", "docker compose up", "pnpm dev:web", "pnpm start"])
+    }
+
+    @Test func itSaysWhyACommandCantStart() async throws {
+        let shop = try project("shop", scripts: "dev")
+        func problem(_ command: String, in folder: String? = nil) async -> String? {
+            await SavedServer(name: "shop", folder: folder ?? shop, command: command).problem()
+        }
+        #expect(await problem("ls") == nil)
+        #expect(await problem("no-such-program dev") == "Command not found: no-such-program")
+        #expect(await problem("ls", in: "\(root)/gone") == "Folder not found")
+        // Nothing it can be sure of.
+        #expect(await problem("") == nil)
+        #expect(await problem("PORT=1 no-such-program") == nil)
+        #expect(await problem("$(touch \(root)/ran)") == nil)
+        #expect(!FileManager.default.fileExists(atPath: "\(root)/ran"))
+    }
+
     func server(_ cwd: String, port: UInt16 = 3000, script: String? = nil, startedFor saved: UUID? = nil) -> Server {
-        Server(ports: [port], pids: [1], main: listener(script: script, saved: saved, cwd: cwd),
+        Server(ports: [port], pids: [1], main: listener(script: script, cwd: cwd), saved: saved,
                project: Server.project(of: cwd))
     }
 
@@ -63,10 +85,18 @@ final class SavedServerTests {
         let byLabel = Row.rows(servers: [server(folder, script: "preview", startedFor: dev.id)], saved: [dev, preview])
         #expect(byLabel.map { $0.server != nil } == [true, false])
         // Whichever the scan finds first, "dev" is the one running its script.
-        let both = [server(folder, port: 1, script: "storybook"), server(folder, port: 2, script: "dev")]
+        let both = [server(folder, port: 1), server(folder, port: 2, script: "dev:web")]
         for found in [both, both.reversed()] {
             #expect(Row.rows(servers: found, saved: [dev]).first { $0.saved == dev }?.server?.port == 2)
         }
+        // Another script is another server, and what a container listens on is never Docker's folder.
+        let docker = SavedServer(name: "db", folder: folder, command: "docker compose up")
+        let other = Row.rows(servers: [server(folder, script: "storybook")], saved: [dev, docker])
+        #expect(other.map(\.name) == ["db", "dev", "shop"])
+        #expect(other.map { $0.server != nil } == [false, false, true])
+        // A command of its own could have run any script.
+        let make = SavedServer(name: "make", folder: folder, command: "make up")
+        #expect(Row.rows(servers: [server(folder, script: "dev")], saved: [make]).map(\.saved) == [make])
         // A third one running is its own row.
         let all = Row.rows(servers: [1, 2, 3].map { server(folder, port: $0) }, saved: [dev, preview])
         #expect(all.map(\.name) == ["dev", "preview", "shop"])
@@ -89,21 +119,23 @@ final class SavedServerTests {
     @Test func itDidntStart() async throws {
         let shop = SavedServer(name: "shop", folder: try project("shop"), command: "nope")
         let id = shop.id.uuidString
-        var exit: (@Sendable (pid_t) -> Void)?
+        var exit: SavedServer.OnExit?
         let ports = Ports(launch: { exit = $1; return 20 })
         ports.saved = [shop]
         ports.start(shop)
-        exit?(20)
+        exit?(20, false)
         while ports.activity[id]?.isBusy == true { await Task.yield() }
         #expect(ports.activity[id] == .didntStart)
         ports.update(shop)
+        #expect(ports.activity[id] == .didntStart)
+        ports.update(SavedServer(id: shop.id, name: "shop", folder: shop.folder, command: "pnpm dev"))
         #expect(ports.activity.isEmpty)
 
         // Up for a moment, like a second Next.js in one folder.
         ports.start(shop)
         ports.refresh([server(shop.folder, startedFor: shop.id)], at: .now + 1)
         #expect(ports.activity.isEmpty)
-        exit?(20)
+        exit?(20, false)
         while ports.activity.isEmpty { await Task.yield() }
         #expect(ports.activity[id] == .didntStart)
 
@@ -119,6 +151,41 @@ final class SavedServerTests {
         failing.saved = [gone]
         failing.start(gone)
         #expect(failing.activity[gone.id.uuidString] == .folderNotFound)
+    }
+
+    /// `docker compose up`: Docker holds its containers' ports.
+    @Test func aCommandWithoutAPort() async throws {
+        let docker = SavedServer(name: "db", folder: try project("shop"), command: "docker compose up")
+        let id = docker.id.uuidString
+        var exit: SavedServer.OnExit?
+        var sent: [Int32] = []
+        let ports = Ports(processes: { [Proc(pid: 20, parent: 1, group: 20)] }, signal: { sent.append($1) },
+                          launch: { exit = $1; return 20 })
+        ports.saved = [docker]
+        let up = try #require(Server.servers(from: [listener(pid: 20, port: nil, saved: docker.id, cwd: docker.folder)]).first)
+        let start = Date(timeIntervalSince1970: 0)
+        ports.start(docker, at: start)
+        ports.refresh([up], at: start + 9)
+        #expect(ports.activity[id]?.isBusy == true)
+        ports.refresh([up], at: start + 11)
+        #expect(ports.activity.isEmpty && ports.running == [id])
+
+        // It's stopped once the command ends, which Docker takes its time over.
+        ports.stop(try #require(ports.rows.first), at: start + 20)
+        ports.refresh([up], at: start + 30)
+        #expect(sent == [SIGINT] && ports.activity[id]?.isStopping == true)
+        ports.refresh([up], at: start + 31)
+        #expect(sent == [SIGINT, SIGTERM])
+        ports.refresh([up], at: start + 33)
+        #expect(ports.activity[id] == .didntStop && ports.running == [id])
+        ports.refresh([], at: start + 34)
+        #expect(ports.activity.isEmpty && ports.running.isEmpty)
+
+        // `docker compose up -d` ends by itself.
+        ports.start(docker)
+        exit?(20, true)
+        while ports.activity[id]?.isBusy == true { await Task.yield() }
+        #expect(ports.activity[id] == .finished)
     }
 
     @Test func aRowMovesOnceItsUpOrStopped() throws {
@@ -166,9 +233,29 @@ final class SavedServerTests {
         ports.refresh([server(shop.folder)], at: start)
         ports.stop(try #require(ports.rows.first), thenStart: true, at: start)
         ports.refresh([], at: start + 0.5)
-        #expect(ports.activity[id] == .stopping(since: start, signal: SIGINT, thenStart: true))
+        #expect(ports.activity[id] == .stopping(ports: [3000], since: start, signal: SIGINT, thenStart: true))
         ports.refresh([], at: start + 1)
         #expect(ports.activity[id] == .starting(20, since: start + 1))
+    }
+
+    @Test func stopLeavesAnotherInItsFolderAlone() throws {
+        let shop = SavedServer(name: "shop", folder: try project("shop", git: true), command: "pnpm dev")
+        var sent: Set<pid_t> = []
+        let ports = Ports(processes: { [Proc(pid: 20, parent: 1, group: 20), Proc(pid: 30, parent: 1, group: 30)] },
+                          signal: { pid, _ in sent.insert(pid) })
+        ports.saved = [shop]
+        func running(_ pid: pid_t, port: UInt16) -> Server {
+            Server(ports: [port], pids: [pid], main: listener(cwd: shop.folder), saved: nil,
+                   project: Server.project(of: shop.folder))
+        }
+        let start = Date(timeIntervalSince1970: 0)
+        ports.refresh([running(20, port: 3000), running(30, port: 3001)], at: start)
+        ports.stop(try #require(ports.rows.first { $0.saved == shop }), at: start)
+        // The other one is the row's server now.
+        ports.refresh([running(30, port: 3001)], at: start + 0.5)
+        ports.refresh([running(30, port: 3001)], at: start + 1)
+        #expect(sent == [20])
+        #expect(ports.activity.isEmpty)
     }
 
     @Test func stopWhileStarting() throws {
@@ -191,13 +278,19 @@ final class SavedServerTests {
     }
 
     @Test func theListIsSavedAndAnUnreadableOneIsSetAside() throws {
-        try project("shop", scripts: "dev")
+        let shop = try project("shop", scripts: "dev", "start")
         let file = URL(filePath: "\(root)/data/servers.json")
         let ports = Ports(file: file)
-        _ = ports.add([URL(filePath: root)])
+        let first = ports.add([URL(filePath: root)])
         #expect(ports.saved.count == 1)
-        _ = ports.add([URL(filePath: root)])
-        #expect(Ports(file: file).saved == ports.saved && ports.saved.count == 1)
+        // The folder they're all in adds only new ones. The project itself, picked again, is for another command.
+        #expect(ports.add([URL(filePath: root)]) == first)
+        #expect(ports.saved.count == 1)
+        _ = ports.add([URL(filePath: shop)])
+        _ = ports.add([URL(filePath: shop)])
+        #expect(ports.saved.map(\.name) == ["shop", "shop 2", "shop 3"])
+        #expect(ports.saved.map(\.command) == ["npm run dev", "npm run start", ""])
+        #expect(Ports(file: file).saved == ports.saved)
 
         try Data("oops".utf8).write(to: file)
         #expect(Ports(file: file).saved.isEmpty)

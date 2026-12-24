@@ -6,7 +6,8 @@ struct PanelView: View {
     let updater: Updater
     @Binding var selected: SavedServer.ID?
 
-    @AppStorage("showAllPorts") private var showAll = false
+    /// Keeps the name 1.0 saved it under.
+    @AppStorage("showAllPorts") private var showOthers = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
@@ -22,49 +23,43 @@ struct PanelView: View {
     var body: some View {
         let rows = ports.rows
         let running = rows.filter { ports.running.contains($0.id) }
-        let yours = rows.filter { $0.isDev && !ports.running.contains($0.id) }
+        let saved = rows.filter { $0.isDev && !ports.running.contains($0.id) }
         let others = rows.filter { !$0.isDev }
-        let sections = [running, yours, others].map { $0.map(\.id) }
+        let sections = [running, saved, others].map { $0.map(\.id) }
         VStack(spacing: 0) {
             header("Running") {
-                MoreMenu(updater: updater)
+                MoreMenu(updater: updater) { edit(selected) }
                     .frame(width: Theme.buttonSize, height: Theme.buttonSize)
+                    .overlay(alignment: .topTrailing) {
+                        if updater.newVersion != nil {
+                            Circle().fill(.tint).frame(width: Theme.badge, height: Theme.badge)
+                                .padding(Theme.badgeInset)
+                                .allowsHitTesting(false)
+                                .accessibilityLabel("Update available")
+                        }
+                    }
             }
             .frame(height: Theme.headerHeight)
 
-            list(running, yours, others)
+            list(running, saved, others)
 
             Divider()
                 .padding(.horizontal, Theme.headerInset)
                 .padding(.vertical, Theme.dividerSpacing)
             HStack {
-                Text("Show all ports")
+                Text("Show other ports")
                 Spacer()
-                if !showAll, !others.isEmpty {
-                    Text("\(others.count) more")
+                if !showOthers, !others.isEmpty {
+                    Text("\(others.count)")
                         .foregroundStyle(.secondary)
                 }
-                Toggle("Show all ports", isOn: $showAll)
+                Toggle("Show other ports", isOn: $showOthers)
                     .toggleStyle(.switch)
                     .controlSize(.mini)
                     .labelsHidden()
             }
             .frame(height: Theme.toggleHeight)
             .padding(.horizontal, Theme.headerInset)
-
-            if let version = updater.newVersion {
-                HStack {
-                    Text("Urchin \(version) is available")
-                    Spacer()
-                    Button("Update…") {
-                        dismiss()
-                        updater.check()
-                    }
-                    .controlSize(.small)
-                }
-                .frame(height: Theme.toggleHeight)
-                .padding(.horizontal, Theme.headerInset)
-            }
         }
         .padding(Theme.panelPadding)
         .frame(width: Theme.panelWidth)
@@ -84,7 +79,7 @@ struct PanelView: View {
         }
     }
 
-    private func list(_ running: [Row], _ yours: [Row], _ others: [Row]) -> some View {
+    private func list(_ running: [Row], _ saved: [Row], _ others: [Row]) -> some View {
         ScrollViewReader { list in
             ScrollView {
                 VStack(spacing: 0) {
@@ -93,18 +88,18 @@ struct PanelView: View {
                     } else {
                         if running.isEmpty { note("Nothing running") }
                         ForEach(running) { row($0) }
-                        header("Your servers") {
-                            IconButton(symbol: "plus", label: "Add a Server", action: addFolders)
+                        header("Saved") {
+                            IconButton(symbol: "plus", label: "Add Server", action: addFolders)
                         }
                         .frame(height: Theme.sectionHeight)
                         if ports.saved.isEmpty {
-                            note("Add a project to start it from here.")
-                        } else if yours.isEmpty {
+                            note("No saved servers")
+                        } else if saved.isEmpty {
                             note("All running")
                         }
-                        ForEach(yours) { row($0, isCompact: true) }
+                        ForEach(saved) { row($0, isCompact: true) }
                     }
-                    if showAll, !others.isEmpty {
+                    if showOthers, !others.isEmpty {
                         header("Other ports") {}
                             .frame(height: Theme.sectionHeight)
                             .id("Other ports")
@@ -117,7 +112,7 @@ struct PanelView: View {
             .scrollIndicators(.never)
             .frame(maxHeight: Theme.listHeight)
             .fixedSize(horizontal: false, vertical: true)
-            .onChange(of: showAll) { list.scrollTo("Other ports", anchor: .top) }
+            .onChange(of: showOthers) { list.scrollTo("Other ports", anchor: .top) }
         }
     }
 
@@ -156,10 +151,11 @@ struct PanelView: View {
         .transition(Self.arriving)
     }
 
-    private func edit(_ id: SavedServer.ID) {
+    /// Opens the window on this one, or else on the first.
+    private func edit(_ id: SavedServer.ID?) {
         dismiss()
-        selected = id
-        openWindow(id: YourServers.id)
+        selected = ports.saved.contains { $0.id == id } ? id : ports.saved.first?.id
+        openWindow(id: SavedServersWindow.id)
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -182,10 +178,10 @@ private struct NothingRunning: View {
                 .foregroundStyle(.tertiary)
             Text("Nothing running")
                 .fontWeight(.semibold)
-            Text("Dev servers show up here, whoever starts them.")
+            Text("Dev servers on this Mac show up here.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
-            Button("Add Your Servers…", action: add)
+            Button("Add Server…", action: add)
                 .padding(.top, Theme.emptySpacing)
         }
         .multilineTextAlignment(.center)

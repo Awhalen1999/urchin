@@ -4,7 +4,7 @@ import SwiftUI
 struct ServerRow: View {
     let row: Row
     let ports: Ports
-    /// One line, as in Your servers.
+    /// One line, as in Saved.
     let isCompact: Bool
     let isHovered: Bool
     let onHover: (Bool) -> Void
@@ -52,8 +52,8 @@ struct ServerRow: View {
     @ViewBuilder private var status: some View {
         if isBusy {
             ProgressView().controlSize(.mini)
-        } else if row.server != nil || activity != nil {
-            Circle().fill(activity == nil ? Theme.green : .orange).frame(width: Theme.dot, height: Theme.dot)
+        } else if row.server != nil || activity?.isProblem == true {
+            Circle().fill(activity?.isProblem == true ? .orange : Theme.green).frame(width: Theme.dot, height: Theme.dot)
         } else {
             Image(systemName: "play.fill").imageScale(.small).foregroundStyle(.secondary)
         }
@@ -63,7 +63,7 @@ struct ServerRow: View {
         TimelineView(.everyMinute) { context in
             if let activity {
                 Text(activity.words)
-                    .foregroundStyle(isBusy ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
+                    .foregroundStyle(activity.isProblem ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
                     .fixedSize()
             } else if let server = row.server {
                 let age = server.isMacOS ? "macOS" : server.age(at: context.date)
@@ -80,7 +80,7 @@ struct ServerRow: View {
 
     @ViewBuilder private var trailing: some View {
         switch activity {
-        case .didntStart:
+        case .didntStart, .finished:
             if isCompact { detail }
             LabelledButton(title: "Show Log") { showLog() }
         case .folderNotFound:
@@ -96,16 +96,16 @@ struct ServerRow: View {
             if isCompact { detail.padding(.trailing, Theme.rowTrailing) }
         case nil:
             if let server = row.server {
-                if isHovered { buttons(server) } else { port(server) }
+                if isHovered { buttons(server) } else if let port = server.port { label(port, of: server) }
             } else if isCompact {
                 detail.padding(.trailing, Theme.rowTrailing)
             }
         }
     }
 
-    private func port(_ server: Server) -> some View {
+    private func label(_ port: UInt16, of server: Server) -> some View {
         let more = server.ports.count > 1 ? " +\(server.ports.count - 1)" : ""
-        return Text("\(Text(":").foregroundStyle(.secondary))\(String(server.port))\(Text(more).foregroundStyle(.secondary))")
+        return Text("\(Text(":").foregroundStyle(.secondary))\(String(port))\(Text(more).foregroundStyle(.secondary))")
             .font(Theme.mono().weight(.medium))
             .foregroundStyle(server.isDev ? .primary : .secondary)
             .fixedSize()
@@ -115,10 +115,10 @@ struct ServerRow: View {
     private func buttons(_ server: Server) -> some View {
         HStack(spacing: Theme.buttonGap) {
             if server.isDev, row.saved == nil {
-                IconButton(symbol: "plus", label: "Add to Your Servers") { add(server) }
+                IconButton(symbol: "plus", label: "Save Server") { add(server) }
             }
-            IconButton(symbol: copied ? "checkmark" : "doc.on.doc", label: "Copy URL", lit: copied ? Theme.green : nil) {
-                copy(server)
+            if let url = server.url {
+                IconButton(symbol: copied ? "checkmark" : "doc.on.doc", label: "Copy URL") { copy(url) }
             }
             if server.isDev { stopButton }
         }
@@ -130,10 +130,10 @@ struct ServerRow: View {
     }
 
     @ViewBuilder private var menu: some View {
-        if let server = row.server {
-            Button("Open in Browser") { open(server) }
-            Button("Copy URL") { ports.copy(server) }
-        } else if !isBusy {
+        if let url = row.server?.url {
+            Button("Open in Browser") { open(url) }
+            Button("Copy URL") { ports.copy(url) }
+        } else if row.server == nil, !isBusy {
             Button("Start", action: click)
         }
         if row.isDev {
@@ -159,26 +159,29 @@ struct ServerRow: View {
             Divider()
             if let saved = row.saved {
                 Button("Edit…") { edit(saved.id) }
-                Button("Remove from List") { ports.remove(saved.id) }
+                Button("Remove…") { remove(saved) }
             } else if let server = row.server {
-                Button("Add to Your Servers") { add(server) }
+                Button("Save Server") { add(server) }
             }
         }
     }
 
-    /// Ignored while it's busy, so a double-click never starts two, or opens one that's stopping.
+    /// Ignored while it's busy, so a double-click never starts two, or opens one that's stopping. One
+    /// running without a port has no page to open, so it shows its log.
     private func click() {
         if isBusy { return }
-        if let server = row.server {
-            open(server)
+        if let url = row.server?.url {
+            open(url)
+        } else if row.server != nil {
+            showLog()
         } else if let saved = row.saved {
             if saved.command.isEmpty { edit(saved.id) } else { ports.start(saved) }
         }
     }
 
-    private func open(_ server: Server) {
+    private func open(_ url: URL) {
         dismiss()
-        ports.open(server)
+        ports.open(url)
     }
 
     private func showLog() {
@@ -187,12 +190,17 @@ struct ServerRow: View {
         ports.showLog(saved)
     }
 
+    private func remove(_ saved: SavedServer) {
+        dismiss()
+        if confirmRemoval(of: saved) { ports.remove(saved.id) }
+    }
+
     private func add(_ server: Server) {
         if let guess = ports.add(server) { edit(guess) }
     }
 
-    private func copy(_ server: Server) {
-        ports.copy(server)
+    private func copy(_ url: URL) {
+        ports.copy(url)
         copied = true
         Task {
             try? await Task.sleep(for: .seconds(1.2))
@@ -201,19 +209,17 @@ struct ServerRow: View {
     }
 }
 
-/// Under the pointer it fills, with `hoverTint` if it has one (Stop's red); `lit` fills it whatever the
-/// pointer does (Copy URL's green check).
+/// Under the pointer it fills, with `hoverTint` if it has one (Stop's red).
 struct IconButton: View {
     let symbol: String
     let label: String
     var hoverTint: Color?
-    var lit: Color?
     let action: () -> Void
 
     @State private var hovering = false
 
     var body: some View {
-        let fill = lit ?? (hovering ? hoverTint : nil)
+        let fill = hovering ? hoverTint : nil
         Button(action: action) {
             Image(systemName: symbol)
                 .frame(width: Theme.buttonSize, height: Theme.buttonSize)
