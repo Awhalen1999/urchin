@@ -1,3 +1,3 @@
-A small visual update.
-- Ports and commands now use JetBrains Mono
-- Slight color tweaks
+A small panel update.
+- Servers move into Running as they start
+- Fixed mixing up two servers in the same folder
