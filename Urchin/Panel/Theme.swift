@@ -1,7 +1,14 @@
-import CoreGraphics
+import SwiftUI
 
-/// Every size and spacing the panel and the Your Servers window use. Colors and fonts are the system's.
+/// Every size and spacing the panel and the Your Servers window use. Other colors and fonts are the system's.
 enum Theme {
+    /// #30D158 in light and dark, where the system's green changes.
+    static let green = Color(red: 48 / 255, green: 209 / 255, blue: 88 / 255)
+    /// For ports and commands, at the size of the text around it.
+    static func mono(_ style: NSFont.TextStyle = .body) -> Font {
+        .custom("JetBrains Mono", size: NSFont.preferredFont(forTextStyle: style).pointSize)
+    }
+
     static let panelWidth: CGFloat = 320
     static let panelPadding: CGFloat = 6
 

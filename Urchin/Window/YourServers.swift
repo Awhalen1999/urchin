@@ -83,7 +83,7 @@ private struct ServerForm: View {
                 LabeledContent("Command") {
                     TextField("Command", text: $server.command, prompt: Text("What you’d type in Terminal"))
                         .labelsHidden()
-                        .monospaced()
+                        .font(Theme.mono())
                     let commands = SavedServer.commands(in: server.folder)
                     if !commands.isEmpty {
                         Menu("Scripts") {

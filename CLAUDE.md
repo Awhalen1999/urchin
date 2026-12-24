@@ -14,7 +14,7 @@ and owns the code end to end, up to the commit.
    abstraction with one implementation, no config for a value that never changes,
    no scaffolding for later.
 2. **Native first.** `MenuBarExtra`, system menus, `Toggle`, the standard About
-   panel, system fonts and colors. The rows are the only thing drawn by hand.
+   panel, the system's text font and colors. The rows are the only thing drawn by hand.
 3. **Linear behavior.** One owner per piece of state, no state that can
    contradict another.
 4. **The system is the truth.** What's running is what's listening right now, never
@@ -121,9 +121,10 @@ Urchin/
   Ports/     the scan, the dev server rule, your servers, Start and Stop (no SwiftUI)
   Panel/     the panel, its rows, Theme
   Window/    the Your Servers window
+  Fonts/     JetBrains Mono and its license
   AppIcon.icon
 UrchinTests/
-Info.plist   Sparkle's settings; Xcode adds the rest
+Info.plist   Sparkle's settings and where the font is; Xcode adds the rest
 notes.md     the next release's notes
 scripts/     release.sh and the install window
 ```
@@ -149,8 +150,9 @@ scripts/     release.sh and the install window
 
 - The panel has the system's own background, the glass of a `MenuBarExtra`
   window, like Control Center's. Urchin never draws one.
-- System fonts and semantic colors only: SF Pro for text, SF Mono for ports.
-  The user's accent color, never a brand one.
+- SF Pro for text, JetBrains Mono for ports and commands.
+- Semantic colors only, and the user's accent color, never a brand one. The one
+  exception is the green, `#30D158` in light and dark.
 - The brand colors (Ink `#2E2E36` to `#0B0B0F`, Silver `#FFFFFF` to `#CFD0D8`)
   belong to the app icon and the website, never the app's UI.
 - Every size and spacing in a view comes from `Panel/Theme.swift`. A raw number
@@ -208,8 +210,7 @@ sure". Say "Nothing running", not "Oops! Something went wrong."
 - Alex authors every commit. Claude never commits, tags, pushes or opens a PR:
   it finishes the change, checks that it builds and the tests pass, and hands
   over what changed with a suggested commit message (no co-author line).
-- Until the first release, commits go straight to `main`. After it, one branch
-  and one PR per change, and `main` stays release-ready.
+- Commits go straight to `main`, which stays release-ready. No branches or PRs.
 
 ## Releasing
 

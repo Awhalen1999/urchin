@@ -53,7 +53,7 @@ struct ServerRow: View {
         if isBusy {
             ProgressView().controlSize(.mini)
         } else if row.server != nil || activity != nil {
-            Circle().fill(activity == nil ? .green : .orange).frame(width: Theme.dot, height: Theme.dot)
+            Circle().fill(activity == nil ? Theme.green : .orange).frame(width: Theme.dot, height: Theme.dot)
         } else {
             Image(systemName: "play.fill").imageScale(.small).foregroundStyle(.secondary)
         }
@@ -69,7 +69,9 @@ struct ServerRow: View {
                 let age = server.isMacOS ? "macOS" : server.age(at: context.date)
                 Text(server.isDev ? "\(server.main.name.lowercased()) · \(age)" : age).foregroundStyle(.secondary)
             } else {
-                Text(row.saved?.command ?? "").foregroundStyle(.secondary)
+                Text(row.saved?.command ?? "")
+                    .font(Theme.mono(isCompact ? .callout : .subheadline))
+                    .foregroundStyle(.secondary)
             }
         }
         .font(isCompact ? .callout : .subheadline)
@@ -104,7 +106,7 @@ struct ServerRow: View {
     private func port(_ server: Server) -> some View {
         let more = server.ports.count > 1 ? " +\(server.ports.count - 1)" : ""
         return Text("\(Text(":").foregroundStyle(.secondary))\(String(server.port))\(Text(more).foregroundStyle(.secondary))")
-            .font(.body.monospaced().weight(.medium))
+            .font(Theme.mono().weight(.medium))
             .foregroundStyle(server.isDev ? .primary : .secondary)
             .fixedSize()
             .padding(.trailing, Theme.rowTrailing)
@@ -115,7 +117,7 @@ struct ServerRow: View {
             if server.isDev, row.saved == nil {
                 IconButton(symbol: "plus", label: "Add to Your Servers") { add(server) }
             }
-            IconButton(symbol: copied ? "checkmark" : "doc.on.doc", label: "Copy URL", lit: copied ? .green : nil) {
+            IconButton(symbol: copied ? "checkmark" : "doc.on.doc", label: "Copy URL", lit: copied ? Theme.green : nil) {
                 copy(server)
             }
             if server.isDev { stopButton }

@@ -1,3 +1,3 @@
-First release.
-- Lists your running dev servers in the menu bar
-- Open, copy, start, stop and restart them
+A small visual update.
+- Ports and commands now use JetBrains Mono
+- Slight color tweaks
