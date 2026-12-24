@@ -210,6 +210,7 @@ sure". Say "Nothing running", not "Oops! Something went wrong."
 - Alex authors every commit. Claude never commits, tags, pushes or opens a PR:
   it finishes the change, checks that it builds and the tests pass, and hands
   over what changed with a suggested commit message (no co-author line).
+  The exception is `urchin-updates`, which Claude commits and pushes, also without one.
 - Commits go straight to `main`, which stays release-ready. No branches or PRs.
 
 ## Releasing
@@ -350,10 +351,11 @@ repo replaces.
 - **Sparkle hides an update it finds in the background.** For an app with no Dock icon it
   opens the window behind the others, so Urchin takes over and shows it in the panel.
   (Checked in the `urchin` Space, 2026-12-23.)
-- **Testing an update without the public feed.** Re-sign two copies of the exported app with a
-  throwaway key in `SUPublicEDKey`, `http://localhost:8000/appcast.xml` as `SUFeedURL`, and
-  `NSAllowsLocalNetworking`. Setting `SULastCheckTime` a day back, less 40 seconds, makes the
-  daily check run 40 seconds after launch.
+- **Testing an update without the public feed.** In the VM, serve `dist/` with `python3 -m http.server
+  9000`, point the feed's `enclosure` at `http://127.0.0.1:9000/urchin.dmg`, and `defaults write
+  dev.awln.urchin SUFeedURL http://127.0.0.1:9000/appcast.xml`. The released app takes it as it is, and
+  checks the real signature. Setting `SULastCheckTime` a day back, less 40 seconds, makes the daily
+  check run 40 seconds after launch. (Checked with 1.0.0 to 1.0.1, 2026-12-24.)
 - **The Developer ID certificate runs out on 2027-02-01.** It came from Apple's old
   authority, which ends that day. What it has signed keeps working, because the signature is
   timestamped; the next release needs a certificate from the G2 authority, and those last a year.
