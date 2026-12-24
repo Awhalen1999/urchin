@@ -4,6 +4,8 @@ import SwiftUI
 /// The panel's ••• menu. A system menu built each time it opens: a SwiftUI `Menu` kept showing the
 /// login checkmark from before a change, and left out ⌘Q until it redrew.
 struct MoreMenu: NSViewRepresentable {
+    let updater: Updater
+
     func makeNSView(context: Context) -> NSButton {
         let image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: "More")!
         let button = NSButton(image: image, target: context.coordinator, action: #selector(Coordinator.show(_:)))
@@ -14,18 +16,23 @@ struct MoreMenu: NSViewRepresentable {
 
     func updateNSView(_ button: NSButton, context: Context) {
         context.coordinator.dismiss = context.environment.dismiss
+        context.coordinator.updater = updater
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     final class Coordinator: NSObject {
         var dismiss: DismissAction?
+        var updater: Updater?
 
         @objc func show(_ button: NSButton) {
             let menu = NSMenu()
             let login = menu.addItem(withTitle: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
             login.target = self
             login.state = LoginItem.isOn ? .on : .off
+            #if !DEBUG
+            menu.addItem(withTitle: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "").target = self
+            #endif
             menu.addItem(withTitle: "About Urchin", action: #selector(about), keyEquivalent: "").target = self
             menu.addItem(.separator())
             menu.addItem(withTitle: "Quit Urchin", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -35,6 +42,11 @@ struct MoreMenu: NSViewRepresentable {
 
         @objc private func toggleLogin() {
             LoginItem.isOn.toggle()
+        }
+
+        @objc private func checkForUpdates() {
+            dismiss?()
+            updater?.check()
         }
 
         @objc private func about() {

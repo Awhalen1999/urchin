@@ -108,6 +108,9 @@ and owns the code end to end, up to the commit.
   how many there are ("2 more"). It's remembered.
 - The ••• menu holds Open at Login, Check for Updates…, About Urchin and Quit Urchin.
   There's no Settings window and no onboarding.
+- An update found while you're in another app waits at the foot of the panel: "Urchin
+  1.0.1 is available" and Update…. Found right after launch, or by Check for
+  Updates…, Sparkle's own window opens.
 - Nothing leaves the Mac. The only network use is Sparkle's update check.
 
 ## Architecture
@@ -120,6 +123,9 @@ Urchin/
   Window/    the Your Servers window
   AppIcon.icon
 UrchinTests/
+Info.plist   Sparkle's settings; Xcode adds the rest
+notes.md     the next release's notes
+scripts/     release.sh and the install window
 ```
 
 - The scan turns libproc into plain `Listener` values. `Server` groups them by
@@ -207,21 +213,35 @@ sure". Say "Nothing running", not "Oops! Something went wrong."
 
 ## Releasing
 
-- Alex runs `./release.sh X.Y.Z` on a clean, synced `main`. It sets the version,
-  bumps the build number, tags with the release notes and pushes. The tag runs
-  `release.yml`: the tests, a Developer ID archive, notarization of the app and
-  the DMG, Sparkle's signature, a GitHub Release, and the update feed.
-- The feed is `https://downloads.urchin.awln.dev/appcast.xml`, on the `gh-pages`
-  branch, with `changelog.json` beside it for the website. The domain is a
-  Cloudflare CNAME to GitHub Pages, DNS only.
-- Release notes are the tag message, in Urchin's voice: one plain line, then short
-  bullets. No em dashes. Claude drafts them; Alex approves them.
-- Signing material lives in the repo's Actions secrets, never in a file.
-  Sparkle's private key is also in the login keychain, under the `urchin` account;
-  its public half is in `Info.plist`.
-- Only Release builds start Sparkle, so a development build never updates
-  itself.
-- A failed release is fixed with a new version number, never a moved tag.
+Koi's way: built on this Mac, tested, then published. No GitHub Actions, no secrets on
+GitHub.
+
+1. Claude sets `MARKETING_VERSION` (twice, Debug and Release) and drafts `notes.md`: a header
+   line, then one or two short bullets saying what a user would see, plain, no em
+   dashes. Alex approves the notes, commits and pushes.
+2. `scripts/release.sh` runs the tests and makes `dist/urchin.dmg`, signed with the
+   Developer ID and notarized, and `dist/appcast.xml`. It publishes nothing, and refuses to
+   run unless `main` is clean and pushed. The build number is the commit count.
+3. Test the DMG in the `urchin` Space, as a download, then as an update from the version
+   before.
+4. Once Alex says the notes are good, a GitHub Release `v<version>` with `dist/urchin.dmg` and
+   `notes.md`. The file is always `urchin.dmg`: the download address points at it.
+5. Then the `urchin-updates` repo: `dist/appcast.xml` over `public/appcast.xml`, and the notes on
+   top of `public/changelog.json`. Pushing it is what offers the update to installed
+   copies, so it goes last.
+
+- `urchin-updates` (`~/development/urchin-updates`) is a Cloudflare Worker that only serves files:
+  `update.urchin.awln.dev` has the feed, and `download.urchin.awln.dev` goes to the latest DMG.
+- Signing needs three things in the login keychain: the Developer ID certificate, the
+  notarytool profile `notarization`, and Sparkle's private key under the account `urchin`. The public
+  half is in `Info.plist`. Without the private key no installed copy can update, so Alex
+  keeps a backup.
+- Only Release builds start Sparkle, so a development build never replaces itself.
+- The install window is `scripts/dmg/`: `background.png` is `background.html` through headless Chrome
+  (`--headless=new --hide-scrollbars --force-device-scale-factor=2 --window-size=760,400
+  --screenshot=…`), then `sips -s dpiWidth 144 -s dpiHeight 144`. `dsstore` holds the icons'
+  places and finds the picture on a volume named `Urchin`; Koi's `CLAUDE.md` says how to
+  edit one.
 
 ## Platform facts
 
@@ -239,10 +259,6 @@ repo replaces.
   catalog, so macOS colors it for light and dark menu bars.
 - **The user's accent color wins.** A system-wide accent other than multicolor
   overrides the app's AccentColor in native controls.
-- **CI's compiler is older.** GitHub's macOS runner has Xcode 26.6 (Swift 6.3),
-  which crashes generating the thunk for a main-actor method passed straight as
-  a `Binding` setter (`set: model.method`). Write the closure
-  (`set: { model.method($0) }`).
 - **A SwiftUI `Menu` in the panel goes stale.** It kept the login checkmark
   from before a change, and left out ⌘Q, until something redrew it. The •••
   menu is an `NSMenu` built on each click. (Checked in a cua Space,
@@ -330,3 +346,14 @@ repo replaces.
   for the user's own processes: "claude" where the executable is named for its
   version. Xcode's `python3` still says "Python", hence lowercase names for dev
   servers. Next.js retitles itself "next-server (v…)".
+- **Sparkle hides an update it finds in the background.** For an app with no Dock icon it
+  opens the window behind the others, so Urchin takes over and shows it in the panel.
+  (Checked in the `urchin` Space, 2026-12-23.)
+- **Testing an update without the public feed.** Re-sign two copies of the exported app with a
+  throwaway key in `SUPublicEDKey`, `http://localhost:8000/appcast.xml` as `SUFeedURL`, and
+  `NSAllowsLocalNetworking`. Setting `SULastCheckTime` a day back, less 40 seconds, makes the
+  daily check run 40 seconds after launch.
+- **The Developer ID certificate runs out on 2027-02-01.** It came from Apple's old
+  authority, which ends that day. What it has signed keeps working, because the signature is
+  timestamped; the next release needs a certificate from the G2 authority, and those last a year.
+  Both have the same name, so remove the old one or `codesign` calls it ambiguous.

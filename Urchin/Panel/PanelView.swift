@@ -3,6 +3,7 @@ import SwiftUI
 /// The window that opens from the menu bar. It has the system's own background; Urchin never draws one.
 struct PanelView: View {
     let ports: Ports
+    let updater: Updater
     @Binding var selected: SavedServer.ID?
 
     @AppStorage("showAllPorts") private var showAll = false
@@ -24,7 +25,7 @@ struct PanelView: View {
         let others = rows.filter { !$0.isDev }
         VStack(spacing: 0) {
             header("Running") {
-                MoreMenu()
+                MoreMenu(updater: updater)
                     .frame(width: Theme.buttonSize, height: Theme.buttonSize)
             }
             .frame(height: Theme.headerHeight)
@@ -48,6 +49,20 @@ struct PanelView: View {
             }
             .frame(height: Theme.toggleHeight)
             .padding(.horizontal, Theme.headerInset)
+
+            if let version = updater.newVersion {
+                HStack {
+                    Text("Urchin \(version) is available")
+                    Spacer()
+                    Button("Update…") {
+                        dismiss()
+                        updater.check()
+                    }
+                    .controlSize(.small)
+                }
+                .frame(height: Theme.toggleHeight)
+                .padding(.horizontal, Theme.headerInset)
+            }
         }
         .padding(Theme.panelPadding)
         .frame(width: Theme.panelWidth)

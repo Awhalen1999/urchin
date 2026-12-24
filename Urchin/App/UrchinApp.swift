@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct UrchinApp: App {
     @State private var ports: Ports
+    @State private var updater: Updater
     /// The count while the panel's open. A count that changes width moves the panel under the pointer.
     @State private var heldCount: Int?
     /// The server showing in the Your Servers window.
@@ -14,11 +15,17 @@ struct UrchinApp: App {
         let ports = Ports(file: isTesting ? nil : .applicationSupportDirectory.appending(path: "Urchin/servers.json"))
         if !isTesting { ports.watch() }
         _ports = State(initialValue: ports)
+        let updater = Updater()
+        // A development build would replace itself with the release.
+        #if !DEBUG
+        updater.start()
+        #endif
+        _updater = State(initialValue: updater)
     }
 
     var body: some Scene {
         MenuBarExtra {
-            PanelView(ports: ports, selected: $selected)
+            PanelView(ports: ports, updater: updater, selected: $selected)
                 .onAppear { heldCount = ports.devCount }
                 .onDisappear { heldCount = nil }
         } label: {
