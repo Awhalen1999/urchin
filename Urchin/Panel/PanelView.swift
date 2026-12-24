@@ -90,14 +90,20 @@ struct PanelView: View {
                     if running.isEmpty, ports.saved.isEmpty {
                         NothingRunning(add: addFolders)
                     } else {
-                        if running.isEmpty { note("Nothing running") }
+                        // Rows hold their section while the panel is open, so a note can stop being true.
+                        // It goes, and its space stays.
+                        if running.isEmpty {
+                            note(yours.contains { $0.server != nil } ? "" : "Nothing running")
+                        }
                         ForEach(running) { row($0) }
                         header("Your servers") {
                             IconButton(symbol: "plus", label: "Add a Server", action: addFolders)
                         }
                         .frame(height: Theme.sectionHeight)
-                        if yours.isEmpty {
-                            note(ports.saved.isEmpty ? "Add a project to start it from here." : "All running")
+                        if ports.saved.isEmpty {
+                            note("Add a project to start it from here.")
+                        } else if yours.isEmpty {
+                            note(running.contains { $0.server == nil } ? "" : "All running")
                         }
                         ForEach(yours) { row($0, isCompact: true) }
                     }
