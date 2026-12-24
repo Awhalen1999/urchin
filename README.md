@@ -8,8 +8,6 @@
 ![requirements](https://img.shields.io/badge/requirements-macOS%2026%2B-fa4e49)
 [![license](https://img.shields.io/github/license/Awhalen1999/urchin?color=orange)](LICENSE)
 
-Urchin is a menu bar app that lists the dev servers running on your Mac, by project, so you can open, copy, stop and start them.
-
 ## Install
 
 Download the latest release [here](https://download.urchin.awln.dev), open the DMG, and move Urchin into your `Applications` folder. Urchin tells you when there's an update.
