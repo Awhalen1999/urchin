@@ -93,8 +93,8 @@ and owns the code end to end, up to the commit.
   without running it, it stays quiet when it isn't sure, and it never holds back Start.
 - Removing a server asks first, and says no files are deleted. "Don’t ask
   again" is remembered.
-- Urchin looks every 2 seconds, so the panel and the menu bar count are never more
-  than that behind.
+- Urchin looks as the panel or the window opens, then every second while either is
+  open. Closed, it does nothing, except to see a start or a stop through.
 - Past 480 pt the list scrolls, and "Show other ports" stays at the bottom. Long
   names and commands end in an ellipsis; the port never does.
 - Clicking a running row opens `http://localhost:<port>` in the default browser and
@@ -116,9 +116,7 @@ and owns the code end to end, up to the commit.
   container.
 - Other ports open and copy, but never stop: what holds them (Postgres, Docker,
   macOS, an agent) would start them straight back, or break.
-- The menu bar shows the urchin, with the number of servers in Running beside it; with
-  none, the urchin alone. Other ports never count. While the panel is open the
-  count holds still, and catches up when it closes.
+- The menu bar shows the urchin alone, with no count.
 - Escape closes the panel, like a menu.
 - "Show other ports" adds the other ports below the dev servers, quieter, and says
   how many there are. It's remembered.
@@ -160,7 +158,8 @@ scripts/     release.sh and the install window
   (starting, stopping, or how it ended). The system owns "Open at Login", read
   from `SMAppService` each time
   and never stored.
-- `@Observable` models, main actor by default. The scan runs off the main actor.
+- `@Observable` models, main actor by default. The scan runs off the main actor,
+  except the first as the panel opens, so it's never drawn with what was running last time.
 - Dependencies: Sparkle. Anything else is discussed first.
 
 ## Design system
@@ -186,7 +185,7 @@ scripts/     release.sh and the install window
 One name per concept, in code and in copy: **server** (a command and its
 ports), **dev server** (one with a project), **saved servers** (`SavedServer` in code),
 **other ports**, **project** (what a dev server is named by), **the panel**,
-**the menu bar count**, **Start**, **Restart**, **Stop** and **Force Stop**.
+**Start**, **Restart**, **Stop** and **Force Stop**.
 
 Copy is plain and short: what happens, in everyday words, the same wording
 wherever the same thing appears. It's a **server** when it's something you run, and a **port**
@@ -297,8 +296,11 @@ repo replaces.
   that lasts under a second shows up in a `screencapture -x -R` loop run in the
   VM, not in cua's screenshots.
 - **A `MenuBarExtra` window moves when its label changes width.** With the panel
-  open, the count going from 1 to none, or 10 to 9, slid the panel 12 to 15 pt
-  sideways. Hence the held count. Image and Text side by side work as the label.
+  open, a count going from 1 to none, or 10 to 9, slid the panel 12 to 15 pt
+  sideways. One reason there's no count.
+- **What changes in `onAppear` animates as the panel opens.** The rows are right in the first
+  frame, but faded and slid into place, hence `disablesAnimations`. (Checked frame by
+  frame in the `urchin` Space, 2026-12-24.)
 - **The panel needs focus for Escape.** Its window is key when it opens, but
   nothing in it has focus, so `onExitCommand` waits for a click or Tab. The
   panel takes focus in `onAppear`, which runs on every open, as `onDisappear`
@@ -370,8 +372,7 @@ repo replaces.
   closes, `NSApp.hide` gives the keyboard back to the app before it. (Checked in the
   `urchin` Space, 2026-12-23.)
 - **Read a process's ports in a fixed order.** A Swift `Set` comes out in a different
-  order each time, which made every scan look like a change and redrew the menu
-  bar every 2 seconds.
+  order each time, which made every scan look like a change and redrew everything.
 - **Real servers, through the panel.** Vite under npm, Next.js under pnpm and
   `uv run uvicorn --reload` from Terminal tabs and an agent-style session,
   nodemon with `--inspect` as a background job: each is one row named by its

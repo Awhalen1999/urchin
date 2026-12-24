@@ -63,6 +63,8 @@ import AppKit
     private let signal: (pid_t, Int32) -> Void
     private let launch: (SavedServer, @escaping SavedServer.OnExit) throws -> pid_t
     private var loop: Task<Void, Never>?
+    /// How many of the panel and the window are open.
+    private var viewers = 0
 
     init(file: URL? = nil,
          processes: @escaping () -> [Proc] = Scan.processes,
@@ -75,13 +77,26 @@ import AppKit
         saved = file.map(Self.read) ?? []
     }
 
-    func watch() {
+    /// Looks before it's drawn, so it never shows what was running last time.
+    func opened() {
+        viewers += 1
+        refresh(Server.servers(from: Scan.listeners()), at: .now)
+        watch()
+    }
+
+    func closed() {
+        viewers -= 1
+    }
+
+    /// Looks while there's someone to see it, or until what's starting or stopping is done.
+    private func watch() {
         loop?.cancel()
         loop = Task {
             while !Task.isCancelled {
                 refresh(await Task.detached { Server.servers(from: Scan.listeners()) }.value, at: .now)
                 let isBusy = activity.values.contains(where: \.isBusy)
-                try? await Task.sleep(for: isBusy ? .milliseconds(250) : .seconds(2), tolerance: .milliseconds(100))
+                if viewers == 0, !isBusy { return }
+                try? await Task.sleep(for: isBusy ? .milliseconds(250) : .seconds(1), tolerance: .milliseconds(100))
             }
         }
     }

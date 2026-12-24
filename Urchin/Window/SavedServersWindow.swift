@@ -43,8 +43,12 @@ struct SavedServersWindow: View {
         .frame(width: Theme.windowWidth, height: Theme.windowHeight)
         // Not while a name's being typed, which would move its row with every letter.
         .onChange(of: selected) { ports.sortSaved() }
-        // Gives the keyboard back to the app the user was in.
-        .onDisappear { NSApp.hide(nil) }
+        .onAppear { ports.opened() }
+        .onDisappear {
+            ports.closed()
+            // Gives the keyboard back to the app the user was in.
+            NSApp.hide(nil)
+        }
     }
 
     private var shown: SavedServer? { ports.saved.first { $0.id == selected } }

@@ -66,8 +66,15 @@ struct PanelView: View {
         .focusable()
         .focusEffectDisabled()
         .focused($isFocused)
-        .onAppear { isFocused = true }
-        .onDisappear { ports.clearFailures() }
+        .onAppear {
+            isFocused = true
+            // What changed since last time is already in place.
+            withTransaction(\.disablesAnimations, true) { ports.opened() }
+        }
+        .onDisappear {
+            ports.clearFailures()
+            ports.closed()
+        }
         // A row whose Stop button went as it was clicked never hears the pointer leave.
         .onHover { if !$0 { hovered = nil } }
         .onExitCommand { dismiss() }
