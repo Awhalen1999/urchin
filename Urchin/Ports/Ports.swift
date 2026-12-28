@@ -277,7 +277,7 @@ import AppKit
     }
 
     func showLog(_ saved: SavedServer) {
-        NSWorkspace.shared.open(saved.log)
+        LogApp.open(saved.log)
     }
 
     private func send(_ signal: Int32, to pids: [pid_t]) {

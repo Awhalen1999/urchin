@@ -35,6 +35,7 @@ struct MoreMenu: NSViewRepresentable {
             let login = menu.addItem(withTitle: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
             login.target = self
             login.state = LoginItem.isOn ? .on : .off
+            menu.addItem(withTitle: "Show Logs In", action: nil, keyEquivalent: "").submenu = logApps()
             #if !DEBUG
             let update = updater?.newVersion.map { "Update to \($0)…" } ?? "Check for Updates…"
             menu.addItem(withTitle: update, action: #selector(checkForUpdates), keyEquivalent: "").target = self
@@ -44,6 +45,23 @@ struct MoreMenu: NSViewRepresentable {
             menu.addItem(withTitle: "Quit Urchin", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
             let below = NSPoint(x: 0, y: button.isFlipped ? button.bounds.maxY + Theme.menuGap : -Theme.menuGap)
             menu.popUp(positioning: nil, at: below, in: button)
+        }
+
+        private func logApps() -> NSMenu {
+            let menu = NSMenu()
+            let chosen = LogApp.terminal
+            for app in [nil] + LogApp.terminals {
+                let name = app?.deletingPathExtension().lastPathComponent ?? "Console"
+                let item = menu.addItem(withTitle: name, action: #selector(chooseLogApp(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = app
+                item.state = app == chosen ? .on : .off
+            }
+            return menu
+        }
+
+        @objc private func chooseLogApp(_ item: NSMenuItem) {
+            LogApp.terminal = item.representedObject as? URL
         }
 
         @objc private func servers() {

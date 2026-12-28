@@ -83,7 +83,9 @@ and owns the code end to end, up to the commit.
   it works in the same folder. With two there, it's the one running its script, and one
   running another script has a row of its own. Restart moves it to Urchin.
 - What Urchin starts writes to `~/Library/Logs/Urchin/<name>.log`, emptied on each
-  start. Show Log opens it in Console.
+  start. Show Log opens it in Console, or in the terminal picked under Show Logs In, which
+  follows it through a restart. Ctrl-C there, or closing it, ends the log and never the
+  server. If that terminal is deleted, it's Console again.
 - **Saved Servers** is the one window: add, duplicate, edit and remove. Edits save as
   they're typed, and it says "Saved automatically". The ••• menu opens it too, without
   adding anything. The command field suggests the folder's scripts that start something,
@@ -120,8 +122,8 @@ and owns the code end to end, up to the commit.
 - Escape closes the panel, like a menu.
 - "Show other ports" adds the other ports below the dev servers, quieter, and says
   how many there are. It's remembered.
-- The ••• menu holds Saved Servers…, Open at Login, Check for Updates…, About Urchin and
-  Quit Urchin. There's no Settings window and no onboarding.
+- The ••• menu holds Saved Servers…, Open at Login, Show Logs In, Check for Updates…, About
+  Urchin and Quit Urchin. There's no Settings window and no onboarding.
 - An update found while you're in another app waits in the ••• menu: a dot on •••, and
   "Update to 1.1.0…" in place of Check for Updates…. Found right after launch, or by
   Check for Updates…, Sparkle's own window opens.
@@ -384,6 +386,11 @@ repo replaces.
   for the user's own processes: "claude" where the executable is named for its
   version. Xcode's `python3` still says "Python", hence lowercase names for dev
   servers. Next.js retitles itself "next-server (v…)".
+- **A terminal is an app that opens `public.unix-executable`.** On this Mac that's exactly
+  Terminal and cmux; Ghostty, iTerm2 and WezTerm declare it too. Each opens a `.command` file
+  by running it, so there's no code for any one of them. Ghostty asks "Allow Ghostty to
+  execute…?" every time, and has no setting for it. (Terminal and cmux checked in the `urchin`
+  Space, the rest read from their source, 2026-12-28.)
 - **Sparkle hides an update it finds in the background.** For an app with no Dock icon it
   opens the window behind the others, so Urchin takes over and shows it in the ••• menu.
   (Checked in the `urchin` Space, 2026-12-23.)
